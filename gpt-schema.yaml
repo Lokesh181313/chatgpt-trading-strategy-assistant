@@ -185,6 +185,24 @@ paths:
           description: Candle dataset with integrity and source status
         "422":
           description: Invalid dataset query
+  /research/backtest/moving-average-pullback:
+    post:
+      operationId: backtestMovingAveragePullback
+      summary: Run a moving-average trend-continuation research backtest
+      description: >
+        Caller-supplied OHLC candles only. Trend and pullback signals use
+        completed candles and fills occur at the next candle open. Includes
+        caller-supplied fees, slippage, close-based stop and time stop.
+        Futures/underlying point-value model only; no options or live trading.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MovingAverageBacktestRequest"
+      responses:
+        "200": {description: Research metrics, trades, equity curve and limitations}
+        "422": {description: Invalid candles or strategy parameters}
   /research/backtest/rsi-bollinger:
     post:
       operationId: backtestRsiBollingerMeanReversion
@@ -856,6 +874,20 @@ components:
         range_efficiency_max: {type: number, minimum: 0, default: 0.25}
         trend_slope_atr_min: {type: number, minimum: 0, default: 0.35}
         range_slope_atr_max: {type: number, minimum: 0, default: 0.20}
+    MovingAverageBacktestRequest:
+      type: object
+      required: [candles]
+      properties:
+        candles: {type: array, minItems: 35, maxItems: 20000, items: {type: object}}
+        fast_period: {type: integer, minimum: 2, default: 10}
+        slow_period: {type: integer, minimum: 2, default: 30}
+        quantity: {type: integer, minimum: 1, default: 1}
+        point_value: {type: number, exclusiveMinimum: 0, default: 1}
+        fee_bps_per_side: {type: number, minimum: 0, default: 1}
+        slippage_bps_per_side: {type: number, minimum: 0, default: 1}
+        initial_capital: {type: number, exclusiveMinimum: 0, default: 100000}
+        stop_pct: {type: number, exclusiveMinimum: 0, default: 0.01}
+        max_holding_bars: {type: integer, minimum: 2, default: 20}
     RsiBollingerBacktestRequest:
       type: object
       required: [candles]
