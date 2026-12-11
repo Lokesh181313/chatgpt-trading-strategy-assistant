@@ -29,7 +29,7 @@ from analysis import (
     validate_derivative_contract,
 )
 from charts import generate_smc_chart
-from groww_instruments import parse_groww_instrument_csv, select_groww_contract
+from groww_instruments import download_groww_instrument_master, parse_groww_instrument_csv, select_groww_contract
 from groww_client import GrowwApiError, get_groww_client
 from groww_data import normalize_groww_historical_payload
 from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master
@@ -263,6 +263,15 @@ async def validate_candle_data(data: CandleValidationRequest):
 @app.post("/validate-contract")
 async def validate_contract(data: DerivativeContractRequest):
     return validate_derivative_contract(data.contract)
+
+
+@app.get("/instruments/groww-master/refresh")
+async def refresh_groww_instrument_master():
+    """Download and validate Groww public instrument metadata; never authorizes trading."""
+    result = download_groww_instrument_master()
+    if not result.get("valid"):
+        raise HTTPException(status_code=502, detail=result)
+    return result
 
 
 @app.post("/instruments/parse-groww-csv")
