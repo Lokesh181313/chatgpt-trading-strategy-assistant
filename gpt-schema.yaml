@@ -317,6 +317,23 @@ paths:
       responses:
         "200":
           description: Risk preview or explicit BLOCKED result
+  /journal/portfolio-snapshot:
+    post:
+      operationId: calculateJournalPortfolioSnapshot
+      summary: Calculate realized P&L, open stop-risk, trade count and loss streak from supplied journal rows
+      description: >
+        Stateless calculation from caller-supplied closed trades and open positions.
+        It does not persist records, authenticate broker positions, verify completeness
+        or authorize trades. Results are explicitly marked unverified.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JournalSnapshotRequest"
+      responses:
+        "200":
+          description: Calculated snapshot or BLOCKED validation response
   /risk/portfolio-check:
     post:
       operationId: checkPortfolioRiskLimits
@@ -639,6 +656,61 @@ components:
         contract_verified:
           type: boolean
           default: false
+    JournalSnapshotRequest:
+      type: object
+      required:
+        - as_of_date
+        - closed_trades
+        - open_positions
+      properties:
+        as_of_date:
+          type: string
+          format: date
+        closed_trades:
+          type: array
+          items:
+            type: object
+            required: [closed_date, side, entry_price, exit_price, quantity, total_costs_rupees]
+            properties:
+              closed_date:
+                type: string
+                format: date
+              side:
+                type: string
+                enum: [LONG, SHORT]
+              entry_price:
+                type: number
+                exclusiveMinimum: 0
+              exit_price:
+                type: number
+                exclusiveMinimum: 0
+              quantity:
+                type: number
+                exclusiveMinimum: 0
+              total_costs_rupees:
+                type: number
+                minimum: 0
+        open_positions:
+          type: array
+          items:
+            type: object
+            required: [side, entry_price, stop_loss, quantity]
+            properties:
+              side:
+                type: string
+                enum: [LONG, SHORT]
+              entry_price:
+                type: number
+                exclusiveMinimum: 0
+              stop_loss:
+                type: number
+                exclusiveMinimum: 0
+              quantity:
+                type: number
+                exclusiveMinimum: 0
+              estimated_exit_costs_rupees:
+                type: number
+                minimum: 0
     PortfolioRiskRequest:
       type: object
       required: []
