@@ -39,7 +39,7 @@ from risk_engine import preview_long_trade
 from backtest_engine import run_donchian_backtest, run_donchian_walk_forward
 from strategy_selector import select_strategy_shortlist
 from strategy_library import list_research_playbooks
-from strategy_backtests import run_rsi_bollinger_mean_reversion
+from strategy_backtests import run_rsi_bollinger_mean_reversion, run_moving_average_pullback
 from candle_store import store_candles, read_candle_dataset
 from portfolio_risk import check_portfolio_limits
 from journal_ledger import build_portfolio_snapshot, build_portfolio_snapshot_from_events
@@ -184,6 +184,19 @@ class WalkForwardBacktestRequest(BaseModel):
     fee_bps_per_side: float = 1.0
     slippage_bps_per_side: float = 1.0
     initial_capital: float = 100000.0
+
+
+class MovingAverageBacktestRequest(BaseModel):
+    candles: List[Dict[str, Any]] = Field(min_length=35, max_length=20000)
+    fast_period: int = 10
+    slow_period: int = 30
+    quantity: int = 1
+    point_value: float = 1.0
+    fee_bps_per_side: float = 1.0
+    slippage_bps_per_side: float = 1.0
+    initial_capital: float = 100000.0
+    stop_pct: float = 0.01
+    max_holding_bars: int = 20
 
 
 class RsiBollingerBacktestRequest(BaseModel):
@@ -629,6 +642,15 @@ async def analyze_candles(payload: MultiTimeframeCandles):
             "independently. No broker execution is available."
         ),
     }
+
+
+@app.post("/research/backtest/moving-average-pullback")
+async def research_moving_average_pullback(data: MovingAverageBacktestRequest):
+    """Run a caller-data moving-average pullback research backtest only."""
+    try:
+        return run_moving_average_pullback(**data.dict())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/research/backtest/rsi-bollinger")
