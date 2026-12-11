@@ -85,6 +85,14 @@ class ApiSafetyTests(unittest.TestCase):
         self.assertIn('"order_execution_enabled": False', source)
         self.assertIn('GROWW_ACCESS_TOKEN', client_source)
 
+    def test_market_regime_endpoint_is_unique_and_research_only(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        schema = (ROOT / "gpt-schema.yaml").read_text(encoding="utf-8")
+        self.assertEqual(source.count('@app.post("/research/market-regime")'), 1)
+        self.assertIn("return classify_market_regime(**data.dict())", source)
+        self.assertEqual(schema.count("  /research/market-regime:"), 1)
+        self.assertIn("trade_decision_allowed", source)
+
 
 if __name__ == "__main__":
     unittest.main()
