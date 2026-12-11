@@ -131,3 +131,12 @@ The authenticated `POST /journal/portfolio-snapshot/stored` endpoint derives dai
 The research-only `POST /research/backtest/donchian` endpoint runs a deliberately simple long-only Donchian breakout baseline on caller-supplied OHLC candles. It validates strict chronological ordering and OHLC consistency, generates signals only from completed candles, and models execution at the next candle open. User-supplied per-side fee and slippage basis points are included. The response reports trade count, win rate, net P&L, profit factor, expectancy, average win/loss and maximum drawdown, plus individual fills, equity curve and limitations.
 
 This is a futures/underlying point-value model, not an options premium/Greeks backtest. It does not yet model exchange calendars, missing bars, contract rolls, intrabar execution, partial fills or market impact. It is a baseline for testing the research pipeline—not a validated strategy and not a prediction. `trade_decision_allowed` is always false. The separate `chronological_split` helper creates ordered train/test partitions; walk-forward optimization and out-of-sample strategy selection are not yet implemented.
+
+
+### Persistent historical candle datasets
+
+The authenticated `POST /research/datasets/candles` endpoint stores normalized OHLCV rows in a separate SQLite research database (default `./data/research.sqlite3`; override with `RESEARCH_DB_PATH`). Rows are uniquely keyed by provider, symbol, timeframe and UTC candle timestamp. Exact repeats are idempotent; a different candle for an existing key is rejected rather than silently overwritten. Each row has a SHA-256 hash.
+
+The authenticated `POST /research/datasets/candles/read` endpoint reads a bounded chronological range, verifies each stored candle hash and returns a dataset manifest hash. Provider timestamps are explicitly marked unverified unless the caller asserts verification; local retrieval time is not treated as exchange time. These endpoints are research storage only and never authorize trading.
+
+The current SQLite implementation is suitable for development/testing, not yet production deployment. Hosted storage persistence, encrypted backups, retention, database migrations, multi-user isolation and operational recovery must be designed before deployment. The app has not yet ingested or verified any real Groww dataset.
