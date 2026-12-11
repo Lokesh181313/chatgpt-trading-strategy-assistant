@@ -317,6 +317,24 @@ paths:
       responses:
         "200":
           description: Risk preview or explicit BLOCKED result
+  /risk/portfolio-check:
+    post:
+      operationId: checkPortfolioRiskLimits
+      summary: Check proposed risk against user-defined daily, weekly and open-risk limits
+      description: >
+        Stateless preview using a caller-supplied portfolio snapshot. Checks
+        daily/weekly loss limits, maximum open risk, trades per day and
+        consecutive-loss cooldown. It does not fetch or persist account state
+        and never authorizes or places a trade.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortfolioRiskRequest"
+      responses:
+        "200":
+          description: Guardrail check with blockers or WITHIN_CONFIGURED_LIMITS
   /journal-entry:
     post:
       operationId: saveJournalEntry
@@ -621,6 +639,43 @@ components:
         contract_verified:
           type: boolean
           default: false
+    PortfolioRiskRequest:
+      type: object
+      required: []
+      properties:
+        max_daily_loss_rupees:
+          type: number
+          exclusiveMinimum: 0
+        max_weekly_loss_rupees:
+          type: number
+          exclusiveMinimum: 0
+        max_open_risk_rupees:
+          type: number
+          exclusiveMinimum: 0
+        proposed_trade_risk_rupees:
+          type: number
+          exclusiveMinimum: 0
+        realized_daily_pnl_rupees:
+          type: number
+          description: Negative values represent realized losses.
+        realized_weekly_pnl_rupees:
+          type: number
+          description: Negative values represent realized losses.
+        current_open_risk_rupees:
+          type: number
+          minimum: 0
+        max_trades_per_day:
+          type: integer
+          minimum: 1
+        trades_taken_today:
+          type: integer
+          minimum: 0
+        max_consecutive_losses:
+          type: integer
+          minimum: 1
+        consecutive_losses:
+          type: integer
+          minimum: 0
     JournalEntry:
       type: object
       required: [title, symbol, entry_price, stop_loss, target_price]
