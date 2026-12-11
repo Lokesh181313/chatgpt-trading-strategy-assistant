@@ -1,6 +1,6 @@
 import unittest
 
-from backtest_engine import chronological_split, run_donchian_backtest
+from backtest_engine import chronological_split, run_donchian_backtest, run_donchian_walk_forward
 
 
 def sample_candles():
@@ -51,6 +51,54 @@ class BacktestEngineTests(unittest.TestCase):
                    for i in range(8)]
         result = run_donchian_backtest(candles, lookback=3)
         self.assertEqual(result["metrics"]["trade_count"], 0)
+
+
+    def test_walk_forward_selects_on_training_then_tests_unseen_data(self):
+        from datetime import datetime, timedelta
+        candles = []
+        start = datetime.fromisoformat("2026-01-01T09:00:00+05:30")
+        for i in range(80):
+            close = 100 + i
+            candles.append({"time": (start + timedelta(minutes=i)).isoformat(),
+                            "open": close, "high": close + 0.5,
+                            "low": close - 0.5, "close": close})
+        result = run_donchian_walk_forward(
+            candles, lookback_candidates=[2, 3], train_size=12,
+            test_size=6, step_size=6, min_training_trades=1)
+        self.assertEqual(result["status"], "WALK_FORWARD_COMPLETE")
+        self.assertGreater(result["tested_fold_count"], 0)
+        tested = [f for f in result["folds"] if f["status"] == "OUT_OF_SAMPLE_TESTED"]
+        for fold in tested:
+            self.assertLess(fold["train_end"], fold["test_start"])
+            self.assertIn(fold["selected_lookback"], [2, 3])
+            for trade in fold["test_trades"]:
+                self.assertGreaterEqual(trade["entry_time"], fold["test_start"])
+        self.assertFalse(result["trade_decision_allowed"])
+
+    def test_walk_forward_skips_folds_without_training_trades(self):
+        from datetime import datetime, timedelta
+        start = datetime.fromisoformat("2026-01-01T09:00:00+05:30")
+        candles = [{"time": (start + timedelta(minutes=i)).isoformat(),
+                    "open": 100, "high": 101, "low": 99, "close": 100}
+                   for i in range(30)]
+        result = run_donchian_walk_forward(
+            candles, lookback_candidates=[2], train_size=10,
+            test_size=5, step_size=5, min_training_trades=1)
+        self.assertEqual(result["status"], "INSUFFICIENT_DATA")
+        self.assertEqual(result["tested_fold_count"], 0)
+        self.assertGreater(result["skipped_fold_count"], 0)
+
+    def test_walk_forward_rejects_overlapping_test_folds(self):
+        with self.assertRaisesRegex(ValueError, "step_size"):
+            run_donchian_walk_forward(sample_candles(),
+                lookback_candidates=[2], train_size=6, test_size=4, step_size=2)
+
+    def test_walk_forward_rejects_invalid_windows(self):
+        with self.assertRaisesRegex(ValueError, "train_size"):
+            run_donchian_walk_forward(sample_candles(),
+                lookback_candidates=[5], train_size=5)
+        with self.assertRaisesRegex(ValueError, "lookback"):
+            run_donchian_walk_forward(sample_candles(), lookback_candidates=[1])
 
 
 if __name__ == "__main__":
