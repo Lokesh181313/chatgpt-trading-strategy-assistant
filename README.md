@@ -162,3 +162,8 @@ Walk-forward output now includes a 95% Wilson interval for the observed out-of-s
 ### Descriptive market regime classifier
 
 The research-only `POST /research/market-regime` endpoint labels the trailing completed-candle window as `TRENDING`, `RANGING` or `UNCERTAIN`. It reports directional efficiency, net displacement, average true range and transparent thresholds. The classifier requires chronological, valid OHLC candles and returns `UNCERTAIN` when history is insufficient. It is a transparent heuristic, not a calibrated model, forecast, trade signal or permission to select a strategy automatically. Thresholds require instrument- and timeframe-specific validation before practical use.
+
+
+### Heuristic market-regime context
+
+The research-only `POST /research/market-regime` endpoint labels a caller-supplied candle window as `TRENDING`, `RANGING` or `UNCERTAIN`. It uses close-path efficiency and average true-range proxy normalized endpoint displacement. Thresholds are explicit and configurable; they are heuristic defaults, not calibrated parameters, and should be assessed separately for each index and timeframe. The classifier reports its metrics, sample boundaries and caveats. It is not a predictive signal, does not validate the source or freshness of candles, and always returns `trade_decision_allowed=false`. Uncertain conditions recommend waiting rather than forcing a setup.
