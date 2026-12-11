@@ -1,6 +1,9 @@
+import hashlib
 import unittest
+from unittest.mock import patch
 
-from groww_instruments import parse_groww_instrument_csv
+import groww_instruments
+from groww_instruments import download_groww_instrument_master, parse_groww_instrument_csv
 
 
 CSV_HEADER = (
@@ -48,6 +51,45 @@ class GrowwInstrumentParserTests(unittest.TestCase):
         self.assertFalse(result["valid"])
         self.assertEqual(result["errors"][0]["code"], "INVALID_AS_OF")
 
+
+class _FakeResponse:
+    def __init__(self, body, final_url=groww_instruments.GROWW_INSTRUMENT_CSV_URL):
+        self.body = body
+        self.final_url = final_url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def geturl(self):
+        return self.final_url
+
+    def read(self, limit):
+        return self.body[:limit]
+
+
+class GrowwInstrumentDownloadTests(unittest.TestCase):
+    def test_download_parses_official_csv_and_returns_hash_without_trade_permission(self):
+        body = (CSV_HEADER +
+            "NSE,123,NIFTY27JAN25000CE,NSE-NIFTY-28Jan27-25000-CE,,CE,FNO,,,"
+            "NIFTY,26000,2027-01-28,25000,65,0.05,1800,0,1,1\n"
+        ).encode("utf-8")
+        with patch.object(groww_instruments, "urlopen", return_value=_FakeResponse(body)):
+            result = download_groww_instrument_master()
+        self.assertTrue(result["valid"])
+        self.assertTrue(result["downloaded"])
+        self.assertEqual(result["content_sha256"], hashlib.sha256(body).hexdigest())
+        self.assertFalse(result["effective_date_verified"])
+        self.assertFalse(result["trade_decision_allowed"])
+
+    def test_rejects_redirect_away_from_official_asset_url(self):
+        response = _FakeResponse(b"not-used", "https://example.com/instrument.csv")
+        with patch.object(groww_instruments, "urlopen", return_value=response):
+            result = download_groww_instrument_master()
+        self.assertFalse(result["valid"])
+        self.assertFalse(result["trade_decision_allowed"])
 
 if __name__ == "__main__":
     unittest.main()
