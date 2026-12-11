@@ -105,3 +105,10 @@ This first version is deliberately stateless: it does not read Groww account pos
 The `POST /journal/portfolio-snapshot` endpoint derives daily and current-week realized P&L, open-position stop-risk, trades closed today and the current consecutive-loss streak from caller-supplied rows. It validates dates, side, prices, quantity, costs and stop orientation. The result is marked `CALLER_SUPPLIED_UNVERIFIED` and never authorizes trading.
 
 This is a calculation foundation, not a persistent journal: records are not saved, broker positions are not synced, completeness and duplicate entries are not independently verified, and account P&L is not authenticated. The existing optional Notion journal write route is separate. A secure persistent store and verified account/journal reconciliation must be designed before these calculations can drive operational risk limits.
+
+
+### Authenticated persistent journal storage
+
+A small SQLite-backed append-only journal store is now available through `POST /journal/records` and `GET /journal/records`. Both endpoints require an `Authorization: Bearer ...` token configured as the server environment variable `JOURNAL_API_TOKEN`. The database path is configurable with `JOURNAL_DB_PATH` and defaults to `./data/trading_journal.sqlite3`. Client trade IDs are unique; duplicate IDs are rejected rather than overwriting prior records. The implementation uses parameterized SQL, JSON serialization that rejects NaN/Infinity, UTC creation timestamps and a bounded read limit.
+
+**Deployment requirements before use:** configure a strong secret in the hosting provider's secret manager (never commit it or paste it into chat), use a persistent encrypted volume or managed database with backups, restrict network access, and verify HTTPS. The current SQLite default path may be ephemeral on many hosting platforms; do not rely on it for production persistence until a durable volume is configured. This code has not been deployed or connected to a live account. Never place broker tokens or API secrets in journal payloads.
