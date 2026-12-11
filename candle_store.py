@@ -113,7 +113,9 @@ def store_candles(db_path, provider, symbol, timeframe, candles,
     source_stamp = _iso_timestamp(source_timestamp, "source_timestamp", required=False)
     if source_timestamp_verified and source_stamp is None:
         raise ValueError("A source timestamp is required before it can be marked verified.")
-    source_status = "PROVIDER_TIMESTAMP_SUPPLIED_UNVERIFIED"
+    source_status = "NO_SOURCE_TIMESTAMP"
+    if source_stamp:
+        source_status = "PROVIDER_TIMESTAMP_SUPPLIED_UNVERIFIED"
     if source_stamp and source_timestamp_verified:
         source_status = "PROVIDER_TIMESTAMP_VERIFIED_BY_CALLER"
     normalized = [_canonical_candle(row) for row in candles]
