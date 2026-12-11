@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Ctrader OpenApi Market Data
+  title: Indian Index Trading Research Assistant (Read-Only)
   version: 1.1.2
 servers:
   - url: https://chatgpt-trading-strategy-assistant.onrender.com
@@ -181,56 +181,6 @@ paths:
                           nullable: true
         "500":
           description: Failed to retrieve open positions
-
-  /place-order:
-    post:
-      operationId: placeOrder
-      summary: Execute a trade order on cTrader
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - symbol
-                - order_type
-                - direction
-                - volume
-              properties:
-                symbol:
-                  type: string
-                order_type:
-                  type: string
-                  enum: [MARKET, LIMIT, STOP]
-                direction:
-                  type: string
-                  enum: [BUY, SELL]
-                volume:
-                  type: number
-                  description: Position size in lots (for example 1.0). Large integer values are also accepted as native cTrader units for backward compatibility.
-                entry_price:
-                  type: number
-                stop_loss:
-                  type: number
-                take_profit:
-                  type: number
-      responses:
-        "200":
-          description: Trade executed successfully
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  status:
-                    type: string
-                  order_id:
-                    type: integer
-        "400":
-          description: Invalid order parameters
-        "500":
-          description: Server error during order execution
 
   /tag-sessions:
     post:
