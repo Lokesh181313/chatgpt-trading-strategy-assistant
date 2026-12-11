@@ -19,7 +19,7 @@ def _rsi(closes, period):
 def run_rsi_bollinger_mean_reversion(candles, rsi_period=14, band_period=20, band_std=2.0,
                                      oversold=30.0, overbought=70.0, quantity=1, point_value=1.0,
                                      fee_bps_per_side=1.0, slippage_bps_per_side=1.0,
-                                     initial_capital=100000.0, max_holding_bars=20):
+                                     initial_capital=100000.0, max_holding_bars=20, stop_pct=0.01):
     """Enter on close back inside a Bollinger band with RSI confirmation; fill next open.
 
     Exit on a close crossing the middle band, a close-based percentage stop, or time stop.
@@ -40,6 +40,9 @@ def run_rsi_bollinger_mean_reversion(candles, rsi_period=14, band_period=20, ban
     fee_bps = _finite_number(fee_bps_per_side, "fee_bps_per_side", 0)
     slip_bps = _finite_number(slippage_bps_per_side, "slippage_bps_per_side", 0)
     capital = _finite_number(initial_capital, "initial_capital", 0, False)
+    stop_pct = _finite_number(stop_pct, "stop_pct", 0, False)
+    if stop_pct >= 1:
+        raise ValueError("stop_pct must be below 1.")
     closes = [r["close"] for r in rows]
     warmup = max(band_period, rsi_period + 1)
     if len(rows) <= warmup + 1:
@@ -89,7 +92,7 @@ def run_rsi_bollinger_mean_reversion(candles, rsi_period=14, band_period=20, ban
             side = "LONG" if long_signal else "SHORT"
             fill = rows[i + 1]["open"] * (1 + slip_bps / 10000 if side == "LONG" else 1 - slip_bps / 10000)
             position = {"side": side, "entry_fill": fill, "entry_time": rows[i + 1]["time"],
-                        "entry_signal_index": i, "stop_pct": 0.01}
+                        "entry_signal_index": i, "stop_pct": stop_pct}
     if position:
         final = rows[-1]
         fill = final["close"] * (1 - slip_bps / 10000 if position["side"] == "LONG" else 1 + slip_bps / 10000)
@@ -107,7 +110,7 @@ def run_rsi_bollinger_mean_reversion(candles, rsi_period=14, band_period=20, ban
                            "oversold": oversold, "overbought": overbought, "quantity": quantity,
                            "point_value": point_value, "fee_bps_per_side": fee_bps,
                            "slippage_bps_per_side": slip_bps, "max_holding_bars": max_holding_bars,
-                           "close_based_stop_pct": 1.0},
+                           "close_based_stop_pct": stop_pct * 100},
             "metrics": _metrics(trades, equity, _finite_number(initial_capital, "initial_capital", 0, False)),
             "trades": trades, "equity_curve_rupees": [round(x, 2) for x in equity],
             "execution_model": "COMPLETED_CLOSE_SIGNAL_NEXT_BAR_OPEN_FILL",
