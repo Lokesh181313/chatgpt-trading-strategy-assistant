@@ -191,11 +191,25 @@ def run_donchian_backtest(candles, lookback=20, quantity=1, point_value=1,
 
 
 
+def _wilson_interval(wins, count, z=1.96):
+    if count == 0:
+        return None
+    proportion = wins / count
+    denominator = 1 + z * z / count
+    center = (proportion + z * z / (2 * count)) / denominator
+    margin = z * math.sqrt((proportion * (1 - proportion) / count) +
+                           (z * z / (4 * count * count))) / denominator
+    return [round(max(0.0, center - margin) * 100, 2),
+            round(min(1.0, center + margin) * 100, 2)]
+
+
 def run_donchian_walk_forward(candles, lookback_candidates=(5, 10, 20),
                               train_size=100, test_size=30, step_size=30,
                               min_training_trades=3, quantity=1, point_value=1,
                               fee_bps_per_side=1.0, slippage_bps_per_side=1.0,
-                              initial_capital=100000.0):
+                              initial_capital=100000.0, min_oos_trades=30,
+                              min_tested_folds=5, min_profit_factor=1.2,
+                              max_drawdown_pct=15.0):
     """Sequential rolling walk-forward selection; each test fold is untouched by tuning."""
     rows = validate_backtest_candles(candles)
     if not isinstance(lookback_candidates, (list, tuple)) or not lookback_candidates:
@@ -213,6 +227,12 @@ def run_donchian_walk_forward(candles, lookback_candidates=(5, 10, 20),
         raise ValueError("test_size must be at least 2.")
     if step_size < test_size:
         raise ValueError("step_size must be at least test_size to prevent overlapping out-of-sample folds.")
+    if isinstance(min_oos_trades, bool) or not isinstance(min_oos_trades, int) or min_oos_trades < 1:
+        raise ValueError("min_oos_trades must be a positive integer.")
+    if isinstance(min_tested_folds, bool) or not isinstance(min_tested_folds, int) or min_tested_folds < 1:
+        raise ValueError("min_tested_folds must be a positive integer.")
+    required_pf = _finite_number(min_profit_factor, "min_profit_factor", 0, False)
+    drawdown_limit = _finite_number(max_drawdown_pct, "max_drawdown_pct", 0, False)
     capital = _finite_number(initial_capital, "initial_capital", 0, False)
     folds, all_test_trades = [], []
     start = 0
@@ -273,6 +293,18 @@ def run_donchian_walk_forward(candles, lookback_candidates=(5, 10, 20),
     for trade in all_test_trades:
         equity += trade["net_pnl_rupees"]
         aggregate_equity.append(equity)
+    oos_metrics = _metrics(all_test_trades, aggregate_equity, aggregate_equity[0])
+    wins = sum(1 for trade in all_test_trades if trade["net_pnl_rupees"] > 0)
+    win_interval = _wilson_interval(wins, len(all_test_trades))
+    evidence_checks = {
+        "minimum_out_of_sample_trades_met": len(all_test_trades) >= min_oos_trades,
+        "minimum_tested_folds_met": len(tested_folds) >= min_tested_folds,
+        "positive_out_of_sample_expectancy": oos_metrics["expectancy_per_trade_rupees"] > 0,
+        "minimum_profit_factor_met": isinstance(oos_metrics["profit_factor"], (int, float))
+            and oos_metrics["profit_factor"] >= required_pf,
+        "maximum_drawdown_limit_met": oos_metrics["max_drawdown_pct"] <= drawdown_limit,
+    }
+    evidence_ready = all(evidence_checks.values())
     return {
         "status": "WALK_FORWARD_COMPLETE" if tested_folds else "INSUFFICIENT_DATA",
         "strategy": "DONCHIAN_LONG_ONLY_WALK_FORWARD",
@@ -283,7 +315,16 @@ def run_donchian_walk_forward(candles, lookback_candidates=(5, 10, 20),
         "min_training_trades": min_training_trades,
         "fold_count": len(folds), "tested_fold_count": len(tested_folds),
         "skipped_fold_count": len(folds) - len(tested_folds),
-        "out_of_sample_metrics": _metrics(all_test_trades, aggregate_equity, aggregate_equity[0]),
+        "out_of_sample_metrics": oos_metrics,
+        "win_rate_95pct_wilson_interval_pct": win_interval,
+        "evidence_review": {
+            "status": "ELIGIBLE_FOR_PAPER_TRADING_REVIEW" if evidence_ready else "INSUFFICIENT_OR_WEAK_EVIDENCE",
+            "checks": evidence_checks,
+            "thresholds": {"min_oos_trades": min_oos_trades,
+                "min_tested_folds": min_tested_folds, "min_profit_factor": required_pf,
+                "max_drawdown_pct": drawdown_limit},
+            "interpretation": "A statistical screening aid only. Caller-supplied data and costs are unverified; passing does not establish an edge or authorize live trading.",
+        },
         "folds": folds,
         "data_status": "CALLER_SUPPLIED_NOT_PROVIDER_VERIFIED",
         "trade_decision_allowed": False,
