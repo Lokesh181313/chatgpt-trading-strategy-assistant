@@ -77,6 +77,24 @@ paths:
       responses:
         "200":
           description: Normalized candles with structural and freshness results
+  /groww/market-data/option-chain/validated:
+    post:
+      operationId: getValidatedGrowwOptionChain
+      summary: Fetch and normalize a Groww index option-chain snapshot
+      description: >
+        Read-only option-chain normalization. Validates underlying LTP, strikes,
+        CE/PE legs and available Greeks. Groww's documented response has no
+        per-quote source timestamp, so freshness is explicitly UNVERIFIED.
+        This endpoint never authorizes a trade.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrowwOptionChainRequest"
+      responses:
+        "200":
+          description: Normalized option-chain snapshot with freshness warning
   /groww/market-data/option-chain:
     post:
       operationId: getGrowwOptionChain
