@@ -1,6 +1,6 @@
 import unittest
 
-from journal_ledger import build_portfolio_snapshot
+from journal_ledger import build_portfolio_snapshot, build_portfolio_snapshot_from_events
 
 
 BASE = {
@@ -45,6 +45,32 @@ class JournalLedgerTests(unittest.TestCase):
         for data in invalid:
             with self.subTest(data=data):
                 self.assertEqual(build_portfolio_snapshot(data)["status"], "BLOCKED")
+
+
+    def test_event_history_builds_portfolio_snapshot(self):
+        events = [
+            {"event_id": "E1", "event_type": "OPENED", "payload": {
+                "trade_id": "T1", "occurred_at": "2026-12-11T09:30:00+05:30",
+                "symbol": "NIFTY", "product": "FUT", "side": "LONG",
+                "entry_price": 100, "stop_loss": 95, "quantity": 2}},
+            {"event_id": "E2", "event_type": "CLOSED", "payload": {
+                "trade_id": "T1", "occurred_at": "2026-12-11T10:00:00+05:30",
+                "exit_price": 110, "total_costs_rupees": 5}},
+        ]
+        result = build_portfolio_snapshot_from_events(events, "2026-12-11")
+        self.assertEqual(result["status"], "SNAPSHOT_CALCULATED")
+        self.assertEqual(result["realized_daily_pnl_rupees"], 15.0)
+        self.assertEqual(result["trades_taken_today"], 1)
+        self.assertEqual(result["source_status"], "USER_REPORTED_UNVERIFIED")
+        self.assertFalse(result["trade_decision_allowed"])
+
+    def test_invalid_event_history_blocks_snapshot(self):
+        events = [{"event_id": "E1", "event_type": "CLOSED", "payload": {
+            "trade_id": "missing", "occurred_at": "2026-12-11T10:00:00+05:30",
+            "exit_price": 100, "total_costs_rupees": 0}}]
+        result = build_portfolio_snapshot_from_events(events, "2026-12-11")
+        self.assertEqual(result["status"], "BLOCKED")
+        self.assertFalse(result["trade_decision_allowed"])
 
     def test_missing_records_block(self):
         result = build_portfolio_snapshot({"as_of_date": "2026-12-11"})
