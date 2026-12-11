@@ -36,8 +36,10 @@ class MarketRegimeTests(unittest.TestCase):
 
     def test_bad_order_and_invalid_ohlc_rejected(self):
         rows = candles_from_closes([100 + i for i in range(40)])
+        rows[-2], rows[-1] = rows[-1], rows[-2]
         with self.assertRaisesRegex(ValueError, "strictly increasing"):
-            classify_market_regime([rows[1], rows[0], *rows[2:]])
+            classify_market_regime(rows)
+        rows = candles_from_closes([100 + i for i in range(40)])
         rows[-1]["high"] = 1
         with self.assertRaisesRegex(ValueError, "invalid OHLC"):
             classify_market_regime(rows)
