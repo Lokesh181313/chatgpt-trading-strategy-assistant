@@ -787,6 +787,10 @@ components:
         fee_bps_per_side: {type: number, minimum: 0, default: 1}
         slippage_bps_per_side: {type: number, minimum: 0, default: 1}
         initial_capital: {type: number, exclusiveMinimum: 0, default: 100000}
+        min_oos_trades: {type: integer, minimum: 1, default: 30}
+        min_tested_folds: {type: integer, minimum: 1, default: 5}
+        min_profit_factor: {type: number, exclusiveMinimum: 0, default: 1.2}
+        max_drawdown_pct: {type: number, exclusiveMinimum: 0, default: 15}
     BacktestRequest:
       type: object
       required: [candles]
