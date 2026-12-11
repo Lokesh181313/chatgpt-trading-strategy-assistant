@@ -163,3 +163,11 @@ The research-only `POST /research/market-regime` endpoint classifies a caller-su
 The research-only `POST /research/strategy-shortlist` endpoint filters only playbooks supplied by the caller; it does not invent or automatically approve strategies. Trend-following candidates are considered only in a directional trend. Breakout candidates additionally require an explicit confirmed trigger. Mean-reversion candidates require a ranging regime and a confirmed range boundary. Liquidity-sweep/reversal candidates require a ranging regime and an explicitly confirmed trigger. `UNCERTAIN` and `HIGH_VOLATILITY` contexts return `WAIT_NO_TRADE` and block all candidates.
 
 A returned shortlist is only a research filter. Candidate evidence status and source reference are carried through for traceability; they are not independently verified by this endpoint. Separate data-quality, contract, liquidity, risk, backtest and paper-trading checks remain mandatory. Every response keeps `trade_decision_allowed=false`; no broker orders are placed.
+
+### Source-traceable research playbook library
+
+The read-only `GET /research/playbooks` endpoint returns versioned, testable research hypotheses with entry/exit rules, regime fit, failure conditions, evidence labels and source references. The initial catalogue includes Donchian breakout, moving-average trend continuation, range mean reversion using RSI/Bollinger context, and a separately labelled SMC liquidity-sweep hypothesis.
+
+The CMT Program Guide and CME educational material are used as references for the underlying concepts (trend identification, breakout confirmation, moving averages, RSI/Bollinger context, position sizing and risk planning). They do not establish that the exact rule sets in this repository are profitable on Indian indices. Every sourced playbook is therefore labelled `UNTESTED_HYPOTHESIS`. The SMC entry is labelled `UNVALIDATED_HYPOTHESIS` and has no external source attribution.
+
+No playbook is live-approved. Each must pass data-quality checks, pre-registered parameter testing, realistic Indian costs and slippage, chronological walk-forward evaluation, an untouched holdout and paper trading before any future consideration. This library is a research catalogue, not a recommendation to trade.
