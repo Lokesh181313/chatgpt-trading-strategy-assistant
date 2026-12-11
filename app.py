@@ -4,11 +4,12 @@ Groww market-data GET requests are allowlisted in groww_client.py. No broker
 order placement, modification, cancellation or position-management routes exist.
 """
 import os
+import secrets
 from collections import defaultdict
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -36,6 +37,7 @@ from groww_options import normalize_groww_option_chain, reconcile_option_chain_w
 from risk_engine import preview_long_trade
 from portfolio_risk import check_portfolio_limits
 from journal_ledger import build_portfolio_snapshot
+from journal_store import add_journal_record, list_journal_records
 
 app = FastAPI(
     title="Indian Index Trading Research Assistant",
@@ -135,6 +137,11 @@ class RiskPreviewRequest(BaseModel):
     estimated_round_trip_cost_per_lot: Optional[float] = None
     data_freshness: str = "UNVERIFIED"
     contract_verified: bool = False
+
+
+class JournalRecordRequest(BaseModel):
+    client_trade_id: str = Field(min_length=1, max_length=128)
+    payload: Dict[str, Any]
 
 
 class JournalSnapshotRequest(BaseModel):
@@ -529,6 +536,39 @@ async def analyze_candles(payload: MultiTimeframeCandles):
 async def risk_preview(data: RiskPreviewRequest):
     """Calculate a conservative long-only position-size preview; never a signal."""
     return preview_long_trade(data.dict())
+
+
+def require_journal_token(authorization: Optional[str]):
+    configured = os.getenv("JOURNAL_API_TOKEN")
+    if not configured:
+        raise HTTPException(status_code=503, detail="Secure journal storage is not configured.")
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="A valid journal bearer token is required.")
+    supplied = authorization[7:].strip()
+    if not supplied or not secrets.compare_digest(supplied, configured):
+        raise HTTPException(status_code=401, detail="A valid journal bearer token is required.")
+
+
+def journal_database_path():
+    return os.getenv("JOURNAL_DB_PATH", "./data/trading_journal.sqlite3")
+
+
+@app.post("/journal/records")
+async def create_journal_record(data: JournalRecordRequest, authorization: Optional[str] = Header(default=None)):
+    require_journal_token(authorization)
+    try:
+        return {"status": "stored", **add_journal_record(journal_database_path(), data.client_trade_id, data.payload)}
+    except ValueError as exc:
+        raise HTTPException(status_code=409 if "already exists" in str(exc) else 422, detail=str(exc)) from exc
+
+
+@app.get("/journal/records")
+async def get_journal_records(limit: int = 100, authorization: Optional[str] = Header(default=None)):
+    require_journal_token(authorization)
+    try:
+        return {"status": "ok", "records": list_journal_records(journal_database_path(), limit)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/journal/portfolio-snapshot")
