@@ -244,6 +244,12 @@ async def analyze_candles(payload: MultiTimeframeCandles):
         "Confluence": confluence,
         "trade_status": "RESEARCH_ONLY_NOT_READY",
         "News": None,
+        "limitations": [
+            "Candles are supplied by the caller; no live market feed is connected.",
+            "The inherited session buckets are prototype UTC buckets, not an NSE session calendar.",
+            "SMC rules originated in a forex prototype and have not been validated for Indian index derivatives.",
+            "No option-chain, contract, lot-size, spread, cost or slippage validation is performed.",
+        ],
         "warning": (
             "This is technical research output only, not a validated trade "
             "recommendation. Verify timestamps, instrument, costs and risk "
