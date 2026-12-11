@@ -62,12 +62,12 @@ The goal is not to promise an extraordinary win rate. The goal is to produce rep
 - Audit dependencies, secrets, startup behaviour and deployment configuration.
 - Keep original branch unchanged.
 
-### Phase 1 — Upstox data adapter
+### Phase 1 — Groww read-only data adapter
 - Implement OAuth/token handling without exposing secrets in logs or ChatGPT messages.
-- Use current supported Upstox endpoints and V3 market feed documentation; do not use discontinued feed endpoints.
+- Use current supported Groww market-data endpoints and current streaming-feed documentation; do not use discontinued feed endpoints.
 - Load current instrument master and contract metadata; map the three indices and their derivative contracts from authoritative instrument records.
 - Add data freshness, reconnect, rate-limit and market-session handling.
-- Confirm the intended personal-use ChatGPT integration is permitted by Upstox terms before enabling it.
+- Confirm the intended personal-use integration, hosting model and market-data handling are permitted by Groww terms before enabling it.
 
 ### Phase 2 — Research engine
 - Build index/futures/options-aware features and transparent trade-plan output.
@@ -87,4 +87,4 @@ The goal is not to promise an extraordinary win rate. The goal is to produce rep
 
 ## Current known project gap
 
-The existing repository is a cTrader/forex-oriented prototype with a live order-placement route and instructions that discuss market/limit/stop orders. It is not yet an Upstox Indian-index F&O assistant. The old implementation must not be treated as ready for live trading.
+The original repository was a cTrader/forex-oriented prototype. Its cTrader runtime has now been removed from this branch, but its SMC calculations still require Indian-index-specific review. The project is not ready for live trading.
