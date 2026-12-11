@@ -1,4 +1,3 @@
-import math
 import pytest
 
 from risk_engine import preview_long_trade
@@ -12,7 +11,7 @@ BASE = {
     "target2": 120.0,
     "lot_size": 10,
     "tick_size": 0.05,
-    "risk_budget_rupees": 1200.0,
+    "risk_budget_rupees": 150.0,
     "estimated_round_trip_cost_per_lot": 20.0,
     "data_freshness": "VERIFIED",
     "contract_verified": True,
@@ -23,7 +22,7 @@ def test_sizes_whole_lots_and_includes_costs():
     result = preview_long_trade(BASE)
     assert result["status"] == "PREVIEW_READY"
     assert result["position"] == {"lots": 2, "quantity_units": 20, "lot_size": 10}
-    assert result["estimated_max_loss_rupees"] == 1040.0
+    assert result["estimated_max_loss_rupees"] == 140.0
     assert result["trade_decision_allowed"] is False
 
 
@@ -63,5 +62,5 @@ def test_negative_costs_block():
 
 def test_second_target_net_reward_is_reported():
     result = preview_long_trade(BASE)
-    assert result["targets"]["target2"]["estimated_net_reward_rupees"] == 1960.0
-    assert result["targets"]["target2"]["net_reward_to_risk"] == 1.8846
+    assert result["targets"]["target2"]["estimated_net_reward_rupees"] == 360.0
+    assert result["targets"]["target2"]["net_reward_to_risk"] == 2.5714
