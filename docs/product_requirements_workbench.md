@@ -333,3 +333,127 @@ A release is not ready unless:
 - No use of unlicensed or scraped market data.
 - No paid services or account upgrades without approval.
 - No claim that a strategy is profitable until independently validated.
+
+
+## 16. Exact trade decision and execution-information ticket
+
+This is a mandatory, high-priority feature. The user should not need to interpret several screens to discover what the system is proposing. Every eligible setup must generate one standardized, plain-language **Manual Trade Ticket**. It is a decision-support instruction, not an order sent to a broker.
+
+### 16.1 First line: the decision
+
+Display one unambiguous headline:
+- **ACTION:** BUY / SELL / WAIT FOR TRIGGER / NO TRADE.
+- **MARKET:** NIFTY 50 / BANK NIFTY / SENSEX.
+- **PRODUCT:** FUTURES or OPTIONS.
+- **CONTRACT:** exact exchange-listed symbol/instrument key, expiry, strike and CE/PE where applicable.
+- **SETUP STATUS:** READY FOR MANUAL REVIEW / WAIT / INVALIDATED / EXPIRED / NO TRADE.
+- **AS OF:** exchange-local timestamp, quote timestamp and data freshness.
+
+Never say “BUY NOW” if the entry trigger has not occurred. If price has moved outside the valid entry zone, mark the plan MISSED / DO NOT CHASE.
+
+### 16.2 Contract selection — answer “which one should I buy?”
+
+For every candidate across the three indices, compare:
+- NIFTY vs BANK NIFTY vs SENSEX opportunity quality and data quality.
+- Futures vs options suitability for the setup.
+- For options: CE/PE, expiry, strike, lot size, LTP, bid, ask, spread, volume, OI, IV and Greeks where reliable.
+- Liquidity and expected slippage.
+- Theta / IV / expiry risk.
+- Why this contract is preferred over the next-best alternative.
+
+Select a single preferred candidate only if it passes every data, liquidity and risk gate. Otherwise show a ranked watchlist or NO TRADE; do not force a “best” pick. Explain that index direction alone does not determine which option contract is suitable.
+
+### 16.3 Exact entry and exit fields
+
+The ticket must display the following in a large, readable layout:
+- Underlying reference price.
+- Contract LTP and quote time.
+- Entry trigger (the event/price condition that must happen).
+- Entry price or narrow entry range.
+- Entry order suggestion for the user to consider manually (for example, limit near a stated price); do not transmit an order.
+- Stop-loss / invalidation price and the condition that invalidates the setup.
+- Target 1 and Target 2, with the reason each target is chosen.
+- Time stop and setup expiry time.
+- Conditions to cancel the idea before entry.
+- Conditions to exit early if structure changes.
+- “Do not chase” threshold if the price runs away from the entry zone.
+
+For option trades, entry, stop and targets must be expressed in the option premium as well as the corresponding underlying invalidation/target levels when the model can calculate them reliably. Do not confuse index points with option premium points.
+
+### 16.4 Risk, loss and reward calculation
+
+Show both per-lot and proposed-total figures:
+- Stop distance in points and rupees.
+- Estimated brokerage, taxes/fees, bid-ask spread and slippage assumptions.
+- **Estimated maximum planned loss** if stop executes at the assumed price, including costs. Explicitly warn that gaps and slippage can make actual loss larger.
+- Gross and net Target 1 / Target 2 profit estimates.
+- Risk/reward at Target 1 and Target 2, before and after estimated costs.
+- Break-even price after estimated costs.
+- Maximum quantity allowed by user risk limit and verified lot size.
+- Total capital/margin estimate only when a reliable source provides it; label it as an estimate.
+- Risk as a percentage of configured trading capital, if the user has provided that value.
+
+Calculation rules:
+- For a linear futures position, gross P&L = (exit price − entry price) × verified quantity for BUY; reverse the sign for SELL.
+- For a long option, gross P&L = (exit premium − entry premium) × verified quantity. Short-option calculations must remain disabled unless separately approved and fully risk-modelled; default strategy scope is long CE/PE only.
+- Estimated net P&L = gross P&L − applicable estimated costs. Cost schedules must be configurable and date-versioned.
+- Planned risk/reward = estimated net reward ÷ estimated net loss at the corresponding target. If net risk is zero/negative, costs are unknown, or reward is not positive, do not show a misleading ratio; block the candidate.
+- Quantity = floor(user rupee risk budget ÷ estimated per-lot stop loss including costs), bounded by lot multiples, liquidity, margin and daily/portfolio risk limits. If any required input is missing, quantity = 0 and status = NO TRADE / INCOMPLETE RISK DATA.
+- Use official current lot sizes, tick sizes, expiry and instrument metadata. Never hard-code them.
+- Show calculation inputs and formula details behind an expandable “How this was calculated” section.
+
+### 16.5 Illustrative ticket layout (not a live signal)
+
+**Decision:** WAIT FOR TRIGGER  
+**Index:** BANK NIFTY  
+**Product:** Options — long CE or PE only if the verified setup supports it  
+**Contract:** Not selected until current option chain, expiry and liquidity are verified  
+**Entry:** Pending trigger — no entry price invented  
+**Stop loss:** Pending validated contract and structure  
+**Target 1 / Target 2:** Pending validated contract and structure  
+**Risk per lot:** Not calculated until premium, lot size, spread and costs are known  
+**Risk/reward:** Not available — do not estimate without valid inputs  
+**Reason:** Live data and contract validation are required before a responsible recommendation.
+
+### 16.6 Three-index opportunity comparison
+
+The home screen should include a comparison table/card:
+- Index
+- Regime and bias
+- Setup direction
+- Product/contract candidate
+- Entry status
+- Net planned R:R
+- Estimated rupee risk per lot
+- Liquidity/data quality
+- Setup expiry / last updated
+
+Sort eligible opportunities by a transparent, documented quality/risk framework, not by an uncalibrated “win probability.” A lower-risk, liquid opportunity may be preferred over a higher-scoring but poorly executable setup. If no index passes, show **NO VALID SETUP ACROSS ALL THREE INDICES**.
+
+### 16.7 Post-trade review and execution reconciliation
+
+After a user manually executes or skips a ticket, let them record:
+- Taken / skipped / cancelled.
+- Actual contract and quantity.
+- Actual entry and exit prices, timestamps and charges.
+- Partial exits, slippage and reason for early exit.
+- Whether stop/targets were followed.
+- Realized gross and net P&L and realized R multiple.
+
+Never claim that an order was placed or filled. Only label execution as confirmed if the user records it or a permitted read-only broker source confirms it. The app itself remains incapable of order placement, modification or cancellation.
+
+### 16.8 Ticket quality gates
+
+A ticket must be blocked or downgraded to WAIT / NO TRADE when:
+- The feed is stale, delayed beyond configured tolerance, disconnected or missing a required field.
+- The current contract cannot be matched unambiguously to the official instrument master.
+- Bid/ask or liquidity is insufficient.
+- Lot size, tick size, expiry or transaction costs are unknown.
+- Stop placement is structurally invalid or the stop distance makes position sizing zero.
+- Net reward/risk fails the configured minimum.
+- Daily loss, open risk or trade-count limit is breached.
+- The entry trigger has not occurred, has already expired, or price has moved beyond the chase threshold.
+- A high-impact event or expiry condition breaches configured policy.
+- The setup has contradictory evidence or fails its validated strategy rules.
+
+**Usability rule:** the user should be able to read the action, selected index/contract, entry, stop, targets, rupee risk and reward/risk ratio in one glance. All assumptions, evidence and calculations must be expandable below it.
