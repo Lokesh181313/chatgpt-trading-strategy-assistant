@@ -716,3 +716,8 @@ When the app recommends or rejects a setup, it may identify the relevant playboo
 ## 20. Derivative contract metadata validation
 
 Before any options/futures decision workflow, normalize the underlying (NIFTY, BANKNIFTY, SENSEX), product (FUT/OPT), option right (CE/PE), strike (options only), expiry, exchange, trading symbol, provider instrument token, lot size, tick size, source and metadata timestamp. Never hardcode or infer lot sizes, strike intervals, expiry weekdays or active contracts. Obtain them from a current, permitted and verified instrument master. Reject incomplete or internally inconsistent metadata. A structurally valid record is not proof that a contract is active, liquid, tradable or suitable; quote freshness, market status, spreads, depth and exchange rules require separate checks. The contract-validation endpoint is metadata-only and cannot authorize a trade.
+
+
+## 21. Groww instrument CSV ingestion foundation
+
+The official Groww instrument CSV documents exchange, exchange token, trading symbol, Groww symbol, instrument type, segment, underlying, expiry, strike, lot size, tick size and buy/sell availability flags. The application now has a parser for caller-supplied CSV content, restricted to NIFTY, BANKNIFTY and SENSEX F&O rows. It records the caller-supplied retrieval timestamp and validates required columns and row metadata. This is only a parsing foundation: it does not fetch the CSV, prove the source file is authentic or fresh, confirm a contract is active today, or authorize a trade. Actual download, refresh scheduling, file integrity, expiry/calendar checks and live quote checks remain separate work.
