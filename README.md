@@ -71,3 +71,8 @@ The `/groww/market-data/historical-candles/validated` endpoint fetches Groww his
 ### Validated option-chain path
 
 The `/groww/market-data/option-chain/validated` endpoint normalizes Groww's documented index option-chain response into sorted strikes and CE/PE legs. It checks positive underlying LTP, non-negative finite option LTP/OI/volume, trading symbols and available finite Greeks. Crucially, the documented response does not include a per-quote exchange timestamp, so the endpoint labels freshness `UNVERIFIED`; its local retrieval time is not represented as an exchange quote time. It is for display/research only and cannot authorize a trade. [Groww live-data and option-chain documentation](https://groww.in/trade-api/docs/curl/live-data).
+
+
+### Exact derivative contract selection
+
+The `/instruments/select-groww-contract` endpoint matches one requested NIFTY, BANKNIFTY or SENSEX futures/options contract against a caller-supplied Groww instrument-master CSV. It requires an exact underlying, product, expiry and (for options) strike plus CE/PE match. It blocks expired, missing, ambiguous and buy-disabled contracts, and returns provider-sourced lot size, tick size, trading symbol and instrument token without inventing values. The CSV snapshot and its supplied `as_of` timestamp are not independently authenticated; a metadata match does not establish current exchange tradability or quote freshness. Trade decisions remain disabled.
