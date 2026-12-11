@@ -43,6 +43,22 @@ paths:
       responses:
         "200":
           description: Candles with session labels
+  /validate-candles:
+    post:
+      operationId: validateCandleData
+      summary: Validate candle timestamps, OHLCV structure and optional freshness
+      description: >
+        Structural checks only. Freshness is evaluated only when as_of and a
+        supported timeframe are supplied. This endpoint never authorizes a trade.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CandleValidationRequest"
+      responses:
+        "200":
+          description: Validation results and any data-quality warnings
   /session-levels:
     post:
       operationId: getSessionLevels
@@ -135,6 +151,17 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Candle"
+    CandleValidationRequest:
+      allOf:
+        - $ref: "#/components/schemas/CandleList"
+        - type: object
+          properties:
+            timeframe:
+              type: string
+              enum: [M5, M15, H1, H4, D1]
+            as_of:
+              type: string
+              description: Optional ISO-8601 reference timestamp for freshness checking
     MultiTimeframeCandles:
       type: object
       required: [index, candles]
