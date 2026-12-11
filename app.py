@@ -29,6 +29,7 @@ from analysis import (
     validate_derivative_contract,
 )
 from charts import generate_smc_chart
+from groww_instruments import parse_groww_instrument_csv
 
 app = FastAPI(
     title="Indian Index Trading Research Assistant",
@@ -63,6 +64,11 @@ class CandleValidationRequest(CandleList):
 
 class DerivativeContractRequest(BaseModel):
     contract: Dict[str, Any]
+
+
+class GrowwInstrumentCsvRequest(BaseModel):
+    csv_text: str = Field(min_length=1)
+    as_of: str
 
 
 class MultiTimeframeCandles(BaseModel):
@@ -148,6 +154,11 @@ async def validate_candle_data(data: CandleValidationRequest):
 @app.post("/validate-contract")
 async def validate_contract(data: DerivativeContractRequest):
     return validate_derivative_contract(data.contract)
+
+
+@app.post("/instruments/parse-groww-csv")
+async def parse_groww_instruments(data: GrowwInstrumentCsvRequest):
+    return parse_groww_instrument_csv(data.csv_text, data.as_of)
 
 
 @app.post("/session-levels")
