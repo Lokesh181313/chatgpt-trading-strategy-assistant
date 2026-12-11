@@ -185,6 +185,24 @@ paths:
           description: Candle dataset with integrity and source status
         "422":
           description: Invalid dataset query
+  /research/backtest/rsi-bollinger:
+    post:
+      operationId: backtestRsiBollingerMeanReversion
+      summary: Run an RSI and Bollinger mean-reversion research backtest
+      description: >
+        Caller-supplied OHLC candles only. Completed-close signals execute at
+        the next candle open. Costs, slippage and a close-based percentage stop
+        are explicit inputs. Futures/underlying point-value model only; not
+        options pricing and never a live trading authorization.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RsiBollingerBacktestRequest"
+      responses:
+        "200": {description: Research metrics, trades, equity curve and limitations}
+        "422": {description: Invalid candles or strategy parameters}
   /research/playbooks:
     get:
       operationId: listResearchPlaybooks
@@ -838,6 +856,23 @@ components:
         range_efficiency_max: {type: number, minimum: 0, default: 0.25}
         trend_slope_atr_min: {type: number, minimum: 0, default: 0.35}
         range_slope_atr_max: {type: number, minimum: 0, default: 0.20}
+    RsiBollingerBacktestRequest:
+      type: object
+      required: [candles]
+      properties:
+        candles: {type: array, minItems: 25, maxItems: 20000, items: {type: object}}
+        rsi_period: {type: integer, minimum: 2, default: 14}
+        band_period: {type: integer, minimum: 2, default: 20}
+        band_std: {type: number, exclusiveMinimum: 0, default: 2.0}
+        oversold: {type: number, minimum: 0, default: 30}
+        overbought: {type: number, maximum: 100, default: 70}
+        quantity: {type: integer, minimum: 1, default: 1}
+        point_value: {type: number, exclusiveMinimum: 0, default: 1}
+        fee_bps_per_side: {type: number, minimum: 0, default: 1}
+        slippage_bps_per_side: {type: number, minimum: 0, default: 1}
+        initial_capital: {type: number, exclusiveMinimum: 0, default: 100000}
+        max_holding_bars: {type: integer, minimum: 2, default: 20}
+        stop_pct: {type: number, exclusiveMinimum: 0, default: 0.01}
     StrategyShortlistRequest:
       type: object
       required: [regime]
