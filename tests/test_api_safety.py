@@ -103,6 +103,16 @@ class ApiSafetyTests(unittest.TestCase):
         self.assertIn("WAIT_NO_TRADE", selector)
         self.assertEqual(schema.count("  /research/strategy-shortlist:"), 1)
 
+    def test_playbook_library_endpoint_is_read_only_research(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        schema = (ROOT / "gpt-schema.yaml").read_text(encoding="utf-8")
+        library = (ROOT / "strategy_library.py").read_text(encoding="utf-8")
+        self.assertEqual(source.count('@app.get("/research/playbooks")'), 1)
+        self.assertIn("return list_research_playbooks()", source)
+        self.assertEqual(schema.count("  /research/playbooks:"), 1)
+        self.assertIn("UNVALIDATED_HYPOTHESIS", library)
+        self.assertIn("all_live_approved", library)
+
 
 if __name__ == "__main__":
     unittest.main()
