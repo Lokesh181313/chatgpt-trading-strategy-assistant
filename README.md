@@ -171,3 +171,9 @@ The read-only `GET /research/playbooks` endpoint returns versioned, testable res
 The CMT Program Guide and CME educational material are used as references for the underlying concepts (trend identification, breakout confirmation, moving averages, RSI/Bollinger context, position sizing and risk planning). They do not establish that the exact rule sets in this repository are profitable on Indian indices. Every sourced playbook is therefore labelled `UNTESTED_HYPOTHESIS`. The SMC entry is labelled `UNVALIDATED_HYPOTHESIS` and has no external source attribution.
 
 No playbook is live-approved. Each must pass data-quality checks, pre-registered parameter testing, realistic Indian costs and slippage, chronological walk-forward evaluation, an untouched holdout and paper trading before any future consideration. This library is a research catalogue, not a recommendation to trade.
+
+### RSI/Bollinger mean-reversion research backtest
+
+The research-only `POST /research/backtest/rsi-bollinger` endpoint tests a specified RSI/Bollinger variant on caller-supplied chronological OHLC candles. A signal requires a prior close outside a Bollinger band, a completed close back inside, and an RSI threshold. Entries and exits are simulated at the next candle open after a completed-close signal. The model includes caller-supplied fees and slippage, a configurable close-based percentage stop and a maximum holding period.
+
+This is a futures/underlying point-value model, not an options premium or Greeks backtest. A close-based stop can gap, so realized loss can exceed its nominal threshold. It does not model intrabar stop sequencing, exchange calendars, contract rolls, missing bars, market impact or provider data quality. Parameters must be pre-registered and evaluated with chronological walk-forward and untouched holdout data; this endpoint alone does not provide that evidence or authorize trading.
