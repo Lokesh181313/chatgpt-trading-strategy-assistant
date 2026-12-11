@@ -122,6 +122,15 @@ class ApiSafetyTests(unittest.TestCase):
         self.assertIn('"trade_decision_allowed": False', engine)
         self.assertEqual(schema.count("  /research/backtest/rsi-bollinger:"), 1)
 
+    def test_moving_average_backtest_endpoint_is_research_only(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        schema = (ROOT / "gpt-schema.yaml").read_text(encoding="utf-8")
+        engine = (ROOT / "strategy_backtests.py").read_text(encoding="utf-8")
+        self.assertEqual(source.count('@app.post("/research/backtest/moving-average-pullback")'), 1)
+        self.assertIn("run_moving_average_pullback(**data.dict())", source)
+        self.assertIn('"trade_decision_allowed": False', engine)
+        self.assertEqual(schema.count("  /research/backtest/moving-average-pullback:"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
