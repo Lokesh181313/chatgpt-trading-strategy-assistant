@@ -159,6 +159,95 @@ def validate_candles(
         "note": "Structural checks only. Exchange holidays, special sessions, instrument identity, provider authenticity and missing intraday bars need separate authoritative checks.",
     }
 
+SUPPORTED_INDEX_ALIASES = {
+    "NIFTY": {"NIFTY", "NIFTY50"},
+    "BANKNIFTY": {"BANKNIFTY", "NIFTYBANK"},
+    "SENSEX": {"SENSEX"},
+}
+
+
+def validate_derivative_contract(contract: dict) -> dict:
+    """Validate supplied contract metadata; never invent exchange lot sizes."""
+    errors = []
+    warnings = []
+    index = str(contract.get("underlying", "")).upper().replace(" ", "")
+    product = str(contract.get("product", "")).upper()
+    option_type = str(contract.get("option_type", "")).upper() or None
+
+    if index not in SUPPORTED_INDEX_ALIASES:
+        errors.append({"code": "UNSUPPORTED_UNDERLYING", "message": "Underlying must be NIFTY, BANKNIFTY or SENSEX."})
+    if product not in {"FUT", "OPT"}:
+        errors.append({"code": "INVALID_PRODUCT", "message": "Product must be FUT or OPT."})
+    if product == "OPT" and option_type not in {"CE", "PE"}:
+        errors.append({"code": "INVALID_OPTION_TYPE", "message": "Options require CE or PE."})
+    if product == "FUT" and option_type is not None:
+        errors.append({"code": "FUTURES_OPTION_TYPE", "message": "Futures must not specify CE or PE."})
+
+    for field in ("exchange", "tradingsymbol", "expiry", "instrument_token", "source", "as_of"):
+        if not contract.get(field):
+            errors.append({"code": "MISSING_" + field.upper(), "field": field, "message": field + " is required."})
+
+    try:
+        expiry = datetime.fromisoformat(str(contract.get("expiry", ""))).date()
+        if expiry.isoformat() != str(contract.get("expiry", "")):
+            raise ValueError("expiry must use YYYY-MM-DD")
+    except ValueError:
+        expiry = None
+        if contract.get("expiry"):
+            errors.append({"code": "INVALID_EXPIRY", "message": "Expiry must be a valid YYYY-MM-DD date."})
+
+    try:
+        lot_size = int(contract.get("lot_size"))
+        if lot_size <= 0:
+            raise ValueError("lot size must be positive")
+    except (TypeError, ValueError, OverflowError):
+        lot_size = None
+        errors.append({"code": "INVALID_LOT_SIZE", "message": "Lot size must be a positive integer from the current instrument master."})
+
+    try:
+        tick_size = float(contract.get("tick_size"))
+        if tick_size <= 0:
+            raise ValueError("tick size must be positive")
+    except (TypeError, ValueError, OverflowError):
+        tick_size = None
+        errors.append({"code": "INVALID_TICK_SIZE", "message": "Tick size must be positive and provider-sourced."})
+
+    strike = contract.get("strike")
+    if product == "OPT":
+        try:
+            strike = float(strike)
+            if strike <= 0:
+                raise ValueError("strike must be positive")
+        except (TypeError, ValueError, OverflowError):
+            errors.append({"code": "INVALID_STRIKE", "message": "Options require a positive strike."})
+    elif strike is not None:
+        errors.append({"code": "FUTURES_STRIKE", "message": "Futures must not specify an option strike."})
+
+    if contract.get("source") and str(contract.get("source")).lower() not in {"groww", "nse", "bse"}:
+        warnings.append({"code": "UNVERIFIED_SOURCE", "message": "Source is not an approved exchange/provider identifier."})
+
+    return {
+        "valid": not errors,
+        "errors": errors,
+        "warnings": warnings,
+        "normalized": {
+            "underlying": index if index in SUPPORTED_INDEX_ALIASES else None,
+            "product": product if product in {"FUT", "OPT"} else None,
+            "option_type": option_type,
+            "expiry": expiry.isoformat() if expiry else None,
+            "strike": strike if product == "OPT" and isinstance(strike, (int, float)) else None,
+            "lot_size": lot_size,
+            "tick_size": tick_size,
+            "tradingsymbol": contract.get("tradingsymbol"),
+            "instrument_token": contract.get("instrument_token"),
+            "source": contract.get("source"),
+            "as_of": contract.get("as_of"),
+        },
+        "trade_decision_allowed": False,
+        "note": "Metadata validation only. Verify contract is active, expiry is tradable, lot size is current, and quote liquidity and freshness independently.",
+    }
+}
+
 def compute_session_levels(candles):
     session_groups = defaultdict(list)
     for candle in candles:
