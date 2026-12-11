@@ -39,6 +39,7 @@ from risk_engine import preview_long_trade
 from backtest_engine import run_donchian_backtest, run_donchian_walk_forward
 from strategy_selector import select_strategy_shortlist
 from strategy_library import list_research_playbooks
+from strategy_backtests import run_rsi_bollinger_mean_reversion
 from candle_store import store_candles, read_candle_dataset
 from portfolio_risk import check_portfolio_limits
 from journal_ledger import build_portfolio_snapshot, build_portfolio_snapshot_from_events
@@ -183,6 +184,22 @@ class WalkForwardBacktestRequest(BaseModel):
     fee_bps_per_side: float = 1.0
     slippage_bps_per_side: float = 1.0
     initial_capital: float = 100000.0
+
+
+class RsiBollingerBacktestRequest(BaseModel):
+    candles: List[Dict[str, Any]] = Field(min_length=25, max_length=20000)
+    rsi_period: int = 14
+    band_period: int = 20
+    band_std: float = 2.0
+    oversold: float = 30.0
+    overbought: float = 70.0
+    quantity: int = 1
+    point_value: float = 1.0
+    fee_bps_per_side: float = 1.0
+    slippage_bps_per_side: float = 1.0
+    initial_capital: float = 100000.0
+    max_holding_bars: int = 20
+    stop_pct: float = 0.01
 
 
 class StrategyShortlistRequest(BaseModel):
@@ -612,6 +629,15 @@ async def analyze_candles(payload: MultiTimeframeCandles):
             "independently. No broker execution is available."
         ),
     }
+
+
+@app.post("/research/backtest/rsi-bollinger")
+async def research_rsi_bollinger_backtest(data: RsiBollingerBacktestRequest):
+    """Run a caller-data, cost-aware RSI/Bollinger research backtest only."""
+    try:
+        return run_rsi_bollinger_mean_reversion(**data.dict())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/research/playbooks")
