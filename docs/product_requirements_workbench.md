@@ -545,3 +545,88 @@ The UI must name the actual blocking reason(s), not just display a generic red w
 - Review whether 2–3 trades/day is supported by the evidence; reduce the cap or frequency if more trades degrade expectancy or increase drawdown.
 - Do not optimise for trade count, win rate alone or visually attractive historical entries. Prioritise net expectancy, drawdown, tail risk and rule adherence.
 - Do not claim that continuous scanning improves profitability until measured in out-of-sample and forward paper-trading results.
+
+
+## 18. Professional trading-desk decision framework
+
+### 18.1 Design philosophy
+
+The application should reproduce a disciplined, evidence-led decision process commonly used in professional discretionary and systematic trading. It must not claim to know secret methods used by famous or "legendary" traders, copy an individual's trades, or imply that any named trader's returns can be replicated. The goal is to encode observable, testable practices: preparation, market-context assessment, a defined setup, confirmation, risk-first sizing, execution discipline and post-trade review.
+
+The current repository's SMC concepts are a starting strategy module, not a complete professional trading system. CHOCH, BOS, order blocks, FVGs, sweeps, candle confirmations and the existing confluence score must each be validated for the target Indian index instruments and timeframes. The existing 70-point threshold is a rule threshold, not a 70% win probability or proof of edge.
+
+### 18.2 The professional decision sequence
+
+For every candidate, the engine must follow this sequence and preserve the evidence behind each decision:
+
+1. **Prepare:** verify market session, instrument master, data freshness, scheduled events, current volatility and daily risk state.
+2. **Understand context:** classify trend, range, transition or volatility expansion; identify higher-timeframe structure, important prior-session levels and likely liquidity areas.
+3. **Form a thesis:** state bullish, bearish or neutral bias and the evidence supporting it. State what would disprove the thesis.
+4. **Identify a location:** wait for price to reach a pre-defined level/zone such as previous day high/low, opening range, VWAP, confirmed swing, order block or FVG. A location alone is not an entry.
+5. **Require a trigger:** use a strategy-specific, testable confirmation such as a completed-candle structure break, sweep-and-reclaim, retest/hold, rejection or breakout-and-retest. Distinguish a completed candle from a forming candle.
+6. **Choose the instrument:** compare NIFTY, BANK NIFTY and SENSEX; then compare futures with eligible long CE/PE contracts. Select only a liquid, verified contract whose premium behaviour, spread, expiry and risk fit the setup.
+7. **Plan the trade before entry:** define entry zone, stop/invalidation, target logic, time stop, cancellation rule, no-chase level, quantity and estimated net costs.
+8. **Check the asymmetry:** calculate net reward versus net risk after estimated costs. Reject trades where the expected reward does not justify the risk under the tested strategy rules.
+9. **Wait and act manually:** show READY FOR MANUAL REVIEW only when the trigger and all gates are satisfied. The user decides and executes in the broker app; the application never transmits an order.
+10. **Manage and review:** show the pre-defined management plan, record the user's actual fills and exits, then compare actual behaviour with the original thesis and rules.
+
+### 18.3 Strategy playbooks, not one magic indicator
+
+Create separate, versioned playbooks. Each playbook must specify eligible market regimes, instruments, timeframes, setup conditions, entry trigger, invalidation, target method, time stop, no-trade conditions and cost assumptions.
+
+Initial research playbooks:
+- **Trend continuation:** higher-timeframe directional structure, pullback to a pre-defined value/structure area, then lower-timeframe continuation confirmation.
+- **Liquidity sweep and reversal:** price takes a meaningful prior high/low or session level, then closes back through the level and confirms a structural shift; do not treat every wick as a valid sweep.
+- **Breakout and retest:** a completed close beyond a defined range/level, adequate participation and a successful retest; reject weak breakouts that immediately return into the range.
+- **VWAP reclaim/rejection:** only when the regime and historical testing support the setup; define the exact reclaim/rejection and invalidation rules.
+- **Opening-range setup:** define the opening range from the official exchange session, then test breakout, failed-breakout and retest variants separately.
+- **Range mean reversion:** only in a validated range regime, with defined range boundaries and a hard invalidation if the range breaks.
+- **SMC confluence setup:** combine structure, OB/FVG and liquidity evidence only with explicit rules; avoid double-counting correlated signals.
+
+No playbook becomes live-eligible merely because it sounds professional. It must pass historical, out-of-sample, walk-forward and forward paper-trading evaluation with realistic Indian-market costs and contract changes.
+
+### 18.4 Evidence hierarchy and conflict handling
+
+- Instrument identity, exchange session, quote freshness, spread and contract metadata are hard data gates.
+- Higher-timeframe context informs direction but does not override a failed lower-timeframe trigger.
+- A sweep, order block, FVG, indicator or candle pattern in isolation is not sufficient.
+- Independent confirmations should be distinguished from correlated descriptions of the same price movement; do not count the same evidence several times.
+- When timeframes conflict, show the conflict and wait unless a specific, separately tested countertrend playbook applies.
+- A confluence score may summarise rule completion, but it must expose components and cannot be described as probability.
+- If evidence is incomplete, ambiguous or unavailable, downgrade to WATCH or NO TRADE.
+
+### 18.5 Professional risk and execution discipline
+
+Before a setup can become READY FOR MANUAL REVIEW, the application must verify:
+- User-configured risk budget and remaining daily/weekly loss allowance.
+- Verified lot size, tick size, expiry and contract identity.
+- Stop distance and estimated per-lot loss including charges, spread and slippage.
+- Position quantity rounded to valid lot multiples and within risk, liquidity and margin constraints.
+- Net reward/risk at each target against the playbook's validated minimum.
+- No active cooldown, trade cap, event restriction or portfolio-risk breach.
+
+The system must never encourage increasing size after a loss, moving a stop farther away to avoid taking a loss, averaging down, chasing a missed entry or taking a marginal trade to meet the daily 2–3 trade preference. A stop is a planned exit level, not a guaranteed fill. Actual losses can exceed the estimate due to gaps and slippage.
+
+### 18.6 The application must explain its thinking
+
+Every decision should include a compact, plain-language explanation:
+- **Market context:** what kind of market is this?
+- **Thesis:** what direction is favoured, and why?
+- **Location:** what important price area is being watched?
+- **Trigger:** what exactly must happen before entry?
+- **Contract choice:** why this index and this futures/option contract?
+- **Risk:** where is the idea wrong, how much could be lost, and what are the targets?
+- **Opposing evidence:** what argues against the trade?
+- **Decision:** READY FOR MANUAL REVIEW, WATCH, MISSED / DO NOT CHASE, INVALIDATED or NO TRADE.
+
+Show facts, calculated metrics, assumptions and interpretation as separate fields. Link each technical claim to source candles/quotes and the strategy rule that generated it. Never fabricate institutional activity, "smart money" intent, order flow, news, probability or a trader's supposed rationale from price alone.
+
+### 18.7 Learning loop and strategy governance
+
+- Keep a versioned record of each playbook and every rule/parameter change.
+- Log all qualified, rejected, missed, skipped and user-taken setups to prevent cherry-picking winners.
+- Evaluate net expectancy, average R, profit factor, drawdown, tail losses, slippage and rule adherence by instrument, regime, time window and setup family.
+- Compare strategy performance with a no-trade baseline and simple benchmarks.
+- Require independent review after material rule changes; never tune a strategy on the final holdout set.
+- Disable or downgrade a playbook when forward performance materially deteriorates or data quality changes.
+- Do not let the system rewrite its own live rules from a small number of recent wins/losses. Any proposed change must be researched, tested, versioned and approved before use.
