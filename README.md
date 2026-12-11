@@ -5,9 +5,10 @@ A mobile-first research and decision-support workbench for NIFTY 50, BANK NIFTY 
 ## Safety status
 
 - Manual execution only. The application must never place, modify or cancel broker orders.
-- The legacy cTrader order-placement endpoint has been removed from the API implementation and the ChatGPT action schema on this branch.
+- All legacy cTrader client code, cTrader startup hooks and cTrader-specific API routes have been removed from this development branch.
+- No broker order, position-management or pending-order endpoints are exposed.
 - This repository is a work in progress. It is **not ready for live trading**.
-- Existing cTrader market-data code is legacy prototype code and is not an approved Indian-market data source.
+- Groww is the selected market-data provider, but its adapter is not configured and no live market data is connected.
 - Do not enter broker passwords, OTPs, access tokens or API secrets in ChatGPT messages or commit them to Git.
 
 ## Product direction
@@ -20,7 +21,11 @@ The target product combines transparent, testable strategy playbooks (including 
 
 ## Current implementation status
 
-The current branch is in the foundation and safety-remediation phase. It does not yet provide a verified Upstox feed, Indian index option-chain integration, validated strategy performance, a complete mobile dashboard or production deployment.
+- The API is broker-neutral and reports Groww market data as not configured.
+- SMC research can be run on explicitly supplied multi-timeframe candles through `POST /analyze-candles`.
+- This endpoint is research-only. Its output is not a validated trade recommendation and does not establish live-data freshness.
+- The Groww adapter, Indian exchange session/calendar handling, option-chain and contract metadata, risk engine, validation suite, mobile dashboard and deployment are still pending.
+- Existing SMC calculations originated in a forex prototype and require Indian-index-specific review and testing before they can support decisions.
 
 ## Development principles
 
@@ -32,9 +37,15 @@ The current branch is in the foundation and safety-remediation phase. It does no
 6. Strategy ideas from books and public sources must be converted into explicit rules and independently tested. Do not copy copyrighted books or claim undocumented methods.
 7. Do not deploy or incur paid costs without explicit approval.
 
-## Legacy prototype
+## Local development
 
-The original project was a cTrader/forex SMC prototype. Its existing analysis and data code must be reviewed and adapted before it can be relied on for Indian index derivatives. Historical tests do not establish a live trading edge.
+Install dependencies from `requirements.txt`, then run:
+
+```bash
+uvicorn app:app --host 0.0.0.0 --port 8000
+```
+
+The health endpoint is `/health`; provider status is `/market-data/status`. The optional Notion journal requires `NOTION_SECRET` and `NOTION_DB_ID` to be configured outside source control.
 
 ## License
 
