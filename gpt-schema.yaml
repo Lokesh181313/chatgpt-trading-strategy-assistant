@@ -367,6 +367,70 @@ paths:
           description: Missing or invalid bearer token
         "503":
           description: Secure journal storage is not configured
+  /journal/events:
+    post:
+      operationId: appendManualTradeEvent
+      summary: Append an authenticated manual trade lifecycle event
+      description: >
+        Append-only user-reported events: OPENED, STOP_UPDATED or CLOSED.
+        Stop updates may only tighten risk. Events are unverified and never authorize trading.
+      security:
+        - JournalBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JournalEventRequest"
+      responses:
+        "200":
+          description: Event stored
+        "401":
+          description: Missing or invalid bearer token
+        "409":
+          description: Duplicate event ID
+        "422":
+          description: Invalid event
+        "503":
+          description: Secure journal storage is not configured
+    get:
+      operationId: listManualTradeEvents
+      summary: List stored manual trade events
+      security:
+        - JournalBearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 500
+      responses:
+        "200":
+          description: Stored events
+        "401":
+          description: Missing or invalid bearer token
+  /journal/state:
+    get:
+      operationId: reconstructManualTradeState
+      summary: Rebuild open and closed trades from append-only events
+      description: Returns user-reported unverified state with validation errors; never authorizes trading.
+      security:
+        - JournalBearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 500
+      responses:
+        "200":
+          description: Reconstructed trade state
+        "401":
+          description: Missing or invalid bearer token
   /journal/portfolio-snapshot:
     post:
       operationId: calculateJournalPortfolioSnapshot
@@ -710,6 +774,26 @@ components:
         contract_verified:
           type: boolean
           default: false
+    JournalEventRequest:
+      type: object
+      required: [event_id, event_type, payload]
+      properties:
+        event_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Unique idempotency key for this event.
+        event_type:
+          type: string
+          enum: [OPENED, STOP_UPDATED, CLOSED]
+        payload:
+          type: object
+          description: >
+            OPENED requires trade_id, occurred_at with timezone, symbol, product
+            (FUT or OPT), side, entry_price, stop_loss and quantity.
+            STOP_UPDATED requires trade_id, occurred_at and stop_loss.
+            CLOSED requires trade_id, occurred_at, exit_price and total_costs_rupees.
+            Never include tokens, passwords or API secrets.
     JournalSnapshotRequest:
       type: object
       required:
