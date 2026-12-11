@@ -77,6 +77,26 @@ paths:
       responses:
         "200":
           description: Normalized candles with structural and freshness results
+  /groww/market-data/option-chain/snapshot:
+    post:
+      operationId: getGrowwOptionChainSnapshot
+      summary: Fetch option chain and reconcile contracts against a refreshed Groww instrument master
+      description: >
+        Read-only combined snapshot. Downloads Groww's public instrument CSV,
+        normalizes the selected index option chain, and cross-checks option
+        symbols/strikes/expiry/lot/tick metadata. Quote freshness and master
+        effective date remain UNVERIFIED; this endpoint never authorizes a trade.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrowwOptionChainRequest"
+      responses:
+        "200":
+          description: Research snapshot with explicit freshness and reconciliation status
+        "503":
+          description: Groww token is not configured
   /groww/market-data/option-chain/validated:
     post:
       operationId: getValidatedGrowwOptionChain
