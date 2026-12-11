@@ -124,3 +124,10 @@ This is still a manual, user-reported journal—not a Groww position sync, broke
 ### Stored journal → portfolio risk integration
 
 The authenticated `POST /journal/portfolio-snapshot/stored` endpoint derives daily/weekly realized P&L, open stop-risk, trade count and consecutive-loss streak from the append-only event ledger. The authenticated `POST /risk/portfolio-check/stored` endpoint feeds those derived values into the portfolio guardrails while accepting only the configured loss/risk limits and proposed risk from the caller. If event reconstruction or snapshot validation fails, the result is blocked. India Standard Time is used to assign close dates. Results remain user-reported and unverified; the API always returns `trade_allowed=false` and `trade_decision_allowed=false`. Broker positions, missing manual entries, actual charges and market prices are not reconciled.
+
+
+### First historical backtest engine
+
+The research-only `POST /research/backtest/donchian` endpoint runs a deliberately simple long-only Donchian breakout baseline on caller-supplied OHLC candles. It validates strict chronological ordering and OHLC consistency, generates signals only from completed candles, and models execution at the next candle open. User-supplied per-side fee and slippage basis points are included. The response reports trade count, win rate, net P&L, profit factor, expectancy, average win/loss and maximum drawdown, plus individual fills, equity curve and limitations.
+
+This is a futures/underlying point-value model, not an options premium/Greeks backtest. It does not yet model exchange calendars, missing bars, contract rolls, intrabar execution, partial fills or market impact. It is a baseline for testing the research pipeline—not a validated strategy and not a prediction. `trade_decision_allowed` is always false. The separate `chronological_split` helper creates ordered train/test partitions; walk-forward optimization and out-of-sample strategy selection are not yet implemented.
