@@ -98,3 +98,10 @@ The `POST /risk/preview` endpoint calculates long-only whole-lot position size, 
 The `POST /risk/portfolio-check` endpoint checks a caller-supplied portfolio snapshot against explicit user-configured daily loss, weekly loss, maximum open-risk, maximum trades-per-day and consecutive-loss cooldown limits. It evaluates the proposed trade risk against remaining daily/weekly loss capacity and current open exposure. Missing, negative, non-finite or malformed values block the check. A `WITHIN_CONFIGURED_LIMITS` result means only that the supplied numbers do not breach these configured thresholds; it is not trade approval.
 
 This first version is deliberately stateless: it does not read Groww account positions, fetch realized P&L, persist a trade journal or maintain a loss streak. The caller must supply an accurate, current snapshot. Until an auditable journal/state source is connected and verified, this endpoint must not be treated as an operational trading control. It always returns `trade_allowed: false` and `trade_decision_allowed: false`.
+
+
+### Trade journal portfolio snapshot foundation
+
+The `POST /journal/portfolio-snapshot` endpoint derives daily and current-week realized P&L, open-position stop-risk, trades closed today and the current consecutive-loss streak from caller-supplied rows. It validates dates, side, prices, quantity, costs and stop orientation. The result is marked `CALLER_SUPPLIED_UNVERIFIED` and never authorizes trading.
+
+This is a calculation foundation, not a persistent journal: records are not saved, broker positions are not synced, completeness and duplicate entries are not independently verified, and account P&L is not authenticated. The existing optional Notion journal write route is separate. A secure persistent store and verified account/journal reconciliation must be designed before these calculations can drive operational risk limits.
