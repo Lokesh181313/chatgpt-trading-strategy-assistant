@@ -153,6 +153,10 @@ class BacktestRequest(BaseModel):
     fee_bps_per_side: float = 1.0
     slippage_bps_per_side: float = 1.0
     initial_capital: float = 100000.0
+    min_oos_trades: int = 30
+    min_tested_folds: int = 5
+    min_profit_factor: float = 1.2
+    max_drawdown_pct: float = 15.0
 
 
 class WalkForwardBacktestRequest(BaseModel):
