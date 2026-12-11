@@ -1,7 +1,7 @@
-"""Read-only, broker-neutral API for the Indian index research workbench.
+"""Read-only API for the Indian index research workbench.
 
-Market data is intentionally not fetched here yet. The Groww adapter will be
-added only after its current API permissions and hosting requirements are verified.
+Groww market-data GET requests are allowlisted in groww_client.py. No broker
+order placement, modification, cancellation or position-management routes exist.
 """
 import os
 from collections import defaultdict
