@@ -131,6 +131,17 @@ class ApiSafetyTests(unittest.TestCase):
         self.assertIn('"trade_decision_allowed": False', engine)
         self.assertEqual(schema.count("  /research/backtest/moving-average-pullback:"), 1)
 
+
+    def test_dataset_quality_endpoint_is_research_only(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        schema = (ROOT / "gpt-schema.yaml").read_text(encoding="utf-8")
+        engine = (ROOT / "dataset_quality.py").read_text(encoding="utf-8")
+        self.assertEqual(source.count('@app.post("/research/datasets/validate")'), 1)
+        self.assertIn("inspect_candle_dataset(data.candles, data.timeframe, data.expected_timestamps)", source)
+        self.assertEqual(schema.count("  /research/datasets/validate:"), 1)
+        self.assertIn("NO_EXCHANGE_CALENDAR_ASSUMED", engine)
+        self.assertIn('"trade_decision_allowed": False', engine)
+
     def test_backtest_comparison_endpoint_requires_matched_research_context(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
         schema = (ROOT / "gpt-schema.yaml").read_text(encoding="utf-8")
