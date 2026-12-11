@@ -143,6 +143,23 @@ paths:
       responses:
         "200":
           description: Historical OHLCV and available open interest
+  /research/datasets/validate:
+    post:
+      operationId: validateResearchDatasetQuality
+      summary: Validate historical candle dataset quality
+      description: >
+        Checks OHLCV structure, timestamps, duplicates, ordering, flat bars and
+        zero-volume bars. Missing bars are checked only against explicit caller
+        expected timestamps; no exchange calendar is assumed. Research only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DatasetQualityRequest"
+      responses:
+        "200": {description: Dataset quality diagnostics; never authorizes trading}
+        "422": {description: Invalid timeframe or timestamp sequence}
   /research/datasets/candles:
     post:
       operationId: storeResearchCandles
@@ -827,6 +844,31 @@ components:
         candle_interval:
           type: string
           enum: [1minute, 5minute, 10minute, 15minute, 30minute, 60minute, day]
+    DatasetQualityRequest:
+      type: object
+      required: [timeframe, candles]
+      properties:
+        timeframe:
+          type: string
+          enum: [M1, M5, M10, M15, M30, H1, H4, D1]
+        candles:
+          type: array
+          minItems: 1
+          maxItems: 20000
+          items:
+            type: object
+            required: [time, open, high, low, close, volume]
+            properties:
+              time: {type: string, format: date-time}
+              open: {type: number}
+              high: {type: number}
+              low: {type: number}
+              close: {type: number}
+              volume: {type: number}
+        expected_timestamps:
+          type: array
+          maxItems: 20000
+          items: {type: string, format: date-time}
     CandleStoreRequest:
       type: object
       required: [provider, symbol, timeframe, candles]
