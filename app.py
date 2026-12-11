@@ -36,6 +36,7 @@ from groww_data import normalize_groww_historical_payload
 from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master, reconcile_option_chain_with_instruments
 from risk_engine import preview_long_trade
 from backtest_engine import run_donchian_backtest
+from candle_store import store_candles, read_candle_dataset
 from portfolio_risk import check_portfolio_limits
 from journal_ledger import build_portfolio_snapshot, build_portfolio_snapshot_from_events
 from journal_store import add_journal_record, list_journal_records
@@ -125,6 +126,23 @@ class GrowwHistoricalCandlesRequest(BaseModel):
 class MultiTimeframeCandles(BaseModel):
     index: str
     candles: Dict[str, List[Candle]]
+
+
+class CandleStoreRequest(BaseModel):
+    provider: str = Field(min_length=1, max_length=64)
+    symbol: str = Field(min_length=1, max_length=128)
+    timeframe: str
+    candles: List[Dict[str, Any]] = Field(min_length=1, max_length=20000)
+    source_timestamp: Optional[str] = None
+    source_timestamp_verified: bool = False
+
+
+class CandleDatasetRequest(BaseModel):
+    provider: str
+    symbol: str
+    timeframe: str
+    start_time: str
+    end_time: str
 
 
 class BacktestRequest(BaseModel):
@@ -558,6 +576,34 @@ async def analyze_candles(payload: MultiTimeframeCandles):
             "independently. No broker execution is available."
         ),
     }
+
+
+@app.post("/research/datasets/candles")
+async def create_research_candle_dataset(data: CandleStoreRequest, authorization: Optional[str] = Header(default=None)):
+    """Persist validated OHLCV candles; source provenance remains explicit."""
+    require_journal_token(authorization)
+    try:
+        return store_candles(
+            os.getenv("RESEARCH_DB_PATH", "./data/research.sqlite3"),
+            data.provider, data.symbol, data.timeframe, data.candles,
+            source_timestamp=data.source_timestamp,
+            source_timestamp_verified=data.source_timestamp_verified,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409 if "Conflicting candle" in str(exc) else 422, detail=str(exc)) from exc
+
+
+@app.post("/research/datasets/candles/read")
+async def get_research_candle_dataset(data: CandleDatasetRequest, authorization: Optional[str] = Header(default=None)):
+    """Read a bounded chronological candle dataset with hash verification."""
+    require_journal_token(authorization)
+    try:
+        return read_candle_dataset(
+            os.getenv("RESEARCH_DB_PATH", "./data/research.sqlite3"),
+            data.provider, data.symbol, data.timeframe, data.start_time, data.end_time,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/research/backtest/donchian")
