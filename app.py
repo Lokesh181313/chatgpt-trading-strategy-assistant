@@ -116,7 +116,7 @@ def groww_historical_candles(req: GrowwHistoricalCandlesRequest):
 def tag_sessions(data: CandleList):
     try:
         return [
-            {**c.model_dump(), "session": label_session(c.time)}
+            {**c.dict(), "session": label_session(c.time)}
             for c in data.candles
         ]
     except Exception as exc:
