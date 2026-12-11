@@ -1,26 +1,59 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, time
 from statistics import median
 from typing import Optional
+from zoneinfo import ZoneInfo
+
+
+INDIA_TZ = ZoneInfo("Asia/Kolkata")
+NSE_PRE_OPEN_START = time(9, 0)
+NSE_MARKET_OPEN = time(9, 15)
+NSE_OPENING_RANGE_END = time(10, 0)
+NSE_MORNING_END = time(12, 0)
+NSE_MIDDAY_END = time(14, 0)
+NSE_MARKET_CLOSE = time(15, 30)
+
+
+def india_market_datetime(timestamp: str) -> datetime:
+    """Parse ISO-8601 input and normalize it to India Standard Time.
+
+    Timezone-aware timestamps are converted to Asia/Kolkata. Naive timestamps
+    are treated as India local time; providers should preferably send offsets.
+    """
+    parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=INDIA_TZ)
+    return parsed.astimezone(INDIA_TZ)
+
+
+def classify_india_market_session(timestamp: str) -> str:
+    """Return an NSE cash/derivatives clock bucket in India local time.
+
+    These are intraday clock labels, not an exchange holiday calendar and not
+    proof that the exchange is open on the supplied date.
+    """
+    local_time = india_market_datetime(timestamp).time().replace(tzinfo=None)
+    if NSE_PRE_OPEN_START <= local_time < NSE_MARKET_OPEN:
+        return "PRE_OPEN"
+    if NSE_MARKET_OPEN <= local_time < NSE_OPENING_RANGE_END:
+        return "OPENING"
+    if NSE_OPENING_RANGE_END <= local_time < NSE_MORNING_END:
+        return "MORNING"
+    if NSE_MORNING_END <= local_time < NSE_MIDDAY_END:
+        return "MIDDAY"
+    if NSE_MIDDAY_END <= local_time < NSE_MARKET_CLOSE:
+        return "AFTERNOON"
+    return "MARKET_CLOSED"
 
 
 def tag_sessions_local(candles):
-    def label_session(utc_iso_time: str) -> str:
-        dt = datetime.fromisoformat(utc_iso_time.replace("Z", "+00:00"))
-        hour = dt.hour
-        if 0 <= hour < 7:
-            return "Asia"
-        if 7 <= hour < 12:
-            return "London"
-        if 12 <= hour < 17:
-            return "NewYork"
-        if 17 <= hour < 24:
-            return "PostNY"
-        return "Unknown"
-
-    return [{**c, "session": label_session(c["time"])} for c in candles]
+    """Add India-local exchange-clock labels to supplied candles."""
+    return [
+        {**c, "session": classify_india_market_session(c["time"])}
+        for c in candles
+    ]
 
 
 def compute_session_levels(candles):
