@@ -26,7 +26,7 @@ The goal is not to promise an extraordinary win rate. The goal is to produce rep
 
 ## Analysis pipeline
 
-1. **Data gate:** verify market session, timestamp freshness, instrument identity, candle continuity, quote validity and feed status.
+1. **Data gate:** normalize timestamps to Asia/Kolkata; verify the NSE trading date against an authoritative holiday/special-session calendar, then verify session clock (regular session 09:15–15:30 IST), timestamp freshness, instrument identity, candle continuity, quote validity and feed status. A clock bucket alone must never be treated as proof that the exchange is open.
 2. **Regime classification:** trend, range, high-volatility, low-volatility, event-risk and transition regimes. Regime labels must be evidence-based and testable.
 3. **Structure:** swing structure, BOS/CHOCH, prior day/week levels, opening range, VWAP and session levels; SMC concepts such as order blocks, fair-value gaps and liquidity sweeps are hypotheses to test, not assumed edges.
 4. **Confirmation:** momentum, volatility, volume/OI context, breadth or index-relative context when reliable data exists. Avoid double-counting correlated indicators.
