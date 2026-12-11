@@ -28,7 +28,7 @@ The target product combines transparent, testable strategy playbooks (including 
 - OHLCV validation checks timestamp format, duplicate/out-of-order candles, finite numeric fields, OHLC consistency and optional timeframe-based freshness. `/analyze-candles` rejects structurally invalid candles.
 - `/validate-contract` checks supplied NIFTY, BANKNIFTY and SENSEX futures/options metadata, including product type, CE/PE, strike, expiry format, symbol/token, lot size and tick size. It never invents lot sizes; current values must come from a verified instrument master.
 - The `/session-levels` endpoint now uses India-local session labels; a legacy undefined helper reference was removed.
-- Missing intraday bars are not yet inferred because a verified exchange calendar and provider candle semantics are not connected. An official holiday/special-session calendar, Groww adapter, option-chain and contract metadata, risk engine, strategy validation, mobile dashboard and deployment are still pending.
+- Missing intraday bars are not yet inferred because a verified exchange calendar and provider candle semantics are not connected. An official holiday/special-session calendar, strategy validation, mobile dashboard and deployment are still pending. The Groww read-only adapter, option-chain snapshot, contract reconciliation and preview-only risk calculator are now implemented in the development branch.
 - Existing SMC calculations originated in a forex prototype and require Indian-index-specific review and testing before they can support decisions.
 
 ## Development principles
@@ -81,3 +81,13 @@ The `/instruments/select-groww-contract` endpoint matches one requested NIFTY, B
 ### Official Groww instrument-master refresh
 
 The `GET /instruments/groww-master/refresh` endpoint downloads the public CSV from Groww's documented fixed asset URL, parses the supported NIFTY, BANKNIFTY and SENSEX F&O rows, and returns a SHA-256 content hash plus local retrieval timestamp. The downloader uses a fixed HTTPS host/path, bounded timeout and 30 MB response limit, rejects redirects away from that exact URL, and sends no Groww access token. A successful download is not proof of the file's exchange-effective date or current tradability; `effective_date_verified` remains false and `trade_decision_allowed` remains false. [Groww instrument CSV documentation](https://groww.in/trade-api/docs/curl/instruments).
+
+
+### Combined option-chain research snapshot
+
+The `POST /groww/market-data/option-chain/snapshot` endpoint fetches the requested option chain, refreshes the public Groww instrument master, and reconciles option symbols, underlying, expiry, strikes, lot sizes and tick sizes. It reports research availability separately from trade readiness. Option quote freshness and the instrument file's exchange-effective date remain unverified, so `trade_decision_allowed` is always false.
+
+
+### Preview-only risk calculator
+
+The `POST /risk/preview` endpoint calculates long-only whole-lot position size, stop-distance loss, estimated round-trip costs and net target rewards/risk ratios. It requires a user-supplied rupee risk budget and estimated costs, tick-aligned prices, verified contract metadata and explicitly verified data freshness. Missing or invalid inputs produce a blocked response with zero quantity. Costs are estimates, not a live brokerage, tax or slippage engine. The endpoint always returns `trade_decision_allowed: false`; it is not a trade signal and cannot execute orders. Daily/weekly portfolio limits, strategy validation and live data verification are still outstanding.
