@@ -24,7 +24,9 @@ The target product combines transparent, testable strategy playbooks (including 
 - The API is broker-neutral and reports Groww market data as not configured.
 - SMC research can be run on explicitly supplied multi-timeframe candles through `POST /analyze-candles`.
 - This endpoint is research-only. Its output is not a validated trade recommendation and does not establish live-data freshness.
-- India Standard Time normalization and preliminary NSE intraday clock buckets (pre-open, opening, morning, midday, afternoon and closed) are implemented and tested. An official holiday/special-session calendar, Groww adapter, option-chain and contract metadata, risk engine, strategy validation, mobile dashboard and deployment are still pending.
+- India Standard Time normalization and preliminary NSE intraday clock buckets (pre-open, opening, morning, midday, afternoon and closed) are implemented and tested.
+- OHLCV validation checks timestamp format, duplicate/out-of-order candles, finite numeric fields, OHLC consistency and optional timeframe-based freshness. `/analyze-candles` rejects structurally invalid candles.
+- Missing intraday bars are not yet inferred because a verified exchange calendar and provider candle semantics are not connected. An official holiday/special-session calendar, Groww adapter, option-chain and contract metadata, risk engine, strategy validation, mobile dashboard and deployment are still pending.
 - Existing SMC calculations originated in a forex prototype and require Indian-index-specific review and testing before they can support decisions.
 
 ## Development principles
