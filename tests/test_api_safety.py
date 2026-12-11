@@ -1,0 +1,49 @@
+import ast
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ApiSafetyTests(unittest.TestCase):
+    def test_application_has_no_c_trader_import_or_startup(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+
+        imported_modules = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported_modules.extend(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported_modules.append(node.module)
+
+        self.assertFalse(
+            any("ctrader" in module.lower() for module in imported_modules),
+            "The application must not import the retired cTrader client.",
+        )
+        self.assertNotIn("init_client", source)
+
+    def test_broker_order_and_position_routes_are_not_exposed(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        forbidden_routes = (
+            "/place-order",
+            "/placeOrder",
+            "/open-positions",
+            "/pending-orders",
+            "/modify-order",
+            "/cancel-order",
+        )
+        for route in forbidden_routes:
+            self.assertNotIn(route, source)
+
+    def test_market_data_is_explicitly_unconfigured_and_read_only(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        self.assertIn('"configured": False', source)
+        self.assertIn('"connected": False', source)
+        self.assertIn('"mode": "read_only"', source)
+        self.assertIn('"order_execution_enabled": False', source)
+
+
+if __name__ == "__main__":
+    unittest.main()
