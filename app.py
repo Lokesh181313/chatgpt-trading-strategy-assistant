@@ -38,6 +38,7 @@ from risk_engine import preview_long_trade
 from portfolio_risk import check_portfolio_limits
 from journal_ledger import build_portfolio_snapshot
 from journal_store import add_journal_record, list_journal_records
+from journal_events import append_trade_event, list_trade_events, reconstruct_trades
 
 app = FastAPI(
     title="Indian Index Trading Research Assistant",
@@ -141,6 +142,12 @@ class RiskPreviewRequest(BaseModel):
 
 class JournalRecordRequest(BaseModel):
     client_trade_id: str = Field(min_length=1, max_length=128)
+    payload: Dict[str, Any]
+
+
+class JournalEventRequest(BaseModel):
+    event_id: str = Field(min_length=1, max_length=128)
+    event_type: str
     payload: Dict[str, Any]
 
 
@@ -567,6 +574,37 @@ async def get_journal_records(limit: int = 100, authorization: Optional[str] = H
     require_journal_token(authorization)
     try:
         return {"status": "ok", "records": list_journal_records(journal_database_path(), limit)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/journal/events")
+async def create_journal_event(data: JournalEventRequest, authorization: Optional[str] = Header(default=None)):
+    require_journal_token(authorization)
+    try:
+        return {"status": "stored", **append_trade_event(
+            journal_database_path(), data.event_id, data.event_type, data.payload
+        )}
+    except ValueError as exc:
+        message = str(exc)
+        raise HTTPException(status_code=409 if "already exists" in message else 422, detail=message) from exc
+
+
+@app.get("/journal/events")
+async def get_journal_events(limit: int = 500, authorization: Optional[str] = Header(default=None)):
+    require_journal_token(authorization)
+    try:
+        return {"status": "ok", "events": list_trade_events(journal_database_path(), limit)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/journal/state")
+async def get_journal_state(limit: int = 500, authorization: Optional[str] = Header(default=None)):
+    require_journal_token(authorization)
+    try:
+        events = list_trade_events(journal_database_path(), limit)
+        return {"status": "RECONSTRUCTED", **reconstruct_trades(events)}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
