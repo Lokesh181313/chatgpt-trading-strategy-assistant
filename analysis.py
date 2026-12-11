@@ -850,3 +850,64 @@ def score_confluence(htf_bias: str, checklist: dict, ltf_entry: Optional[dict]) 
         "summary": summary,
         "htf_bias_aligned": direction == htf_bias if direction in {"bullish", "bearish"} else False,
     }
+
+
+def classify_market_regime(candles, window=20, trend_efficiency_min=0.45,
+                          range_efficiency_max=0.25, trend_slope_atr_min=0.35,
+                          range_slope_atr_max=0.20):
+    """Heuristic trend/range/uncertain context from close-path efficiency and TR."""
+    import math
+
+    if isinstance(window, bool) or not isinstance(window, int) or window < 5:
+        raise ValueError("window must be an integer of at least 5.")
+    for name, value in (("trend_efficiency_min", trend_efficiency_min),
+                        ("range_efficiency_max", range_efficiency_max),
+                        ("trend_slope_atr_min", trend_slope_atr_min),
+                        ("range_slope_atr_max", range_slope_atr_max)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+            raise ValueError(f"{name} must be a finite non-negative number.")
+    if range_efficiency_max >= trend_efficiency_min or range_slope_atr_max >= trend_slope_atr_min:
+        raise ValueError("Range thresholds must be below trend thresholds.")
+    if not isinstance(candles, list) or len(candles) < window + 1:
+        raise ValueError("At least window + 1 candles are required.")
+    rows, previous_time = [], None
+    for i, candle in enumerate(candles):
+        try:
+            stamp = datetime.fromisoformat(str(candle["time"]).replace("Z", "+00:00"))
+            high, low, close = (float(candle[k]) for k in ("high", "low", "close"))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise ValueError(f"Invalid candle at index {i}.")
+        if not all(math.isfinite(v) for v in (high, low, close)) or low <= 0 or high < low or not low <= close <= high:
+            raise ValueError(f"Inconsistent OHLC values at index {i}.")
+        if previous_time is not None and stamp <= previous_time:
+            raise ValueError("Candle timestamps must be strictly increasing.")
+        previous_time = stamp
+        rows.append({"time": candle["time"], "high": high, "low": low, "close": close})
+    sample = rows[-(window + 1):]
+    closes = [r["close"] for r in sample]
+    ranges = [max(cur["high"]-cur["low"], abs(cur["high"]-prev["close"]), abs(cur["low"]-prev["close"])) for prev, cur in zip(sample, sample[1:])]
+    atr = sum(ranges) / len(ranges)
+    path = sum(abs(b-a) for a,b in zip(closes, closes[1:]))
+    displacement = closes[-1] - closes[0]
+    efficiency = abs(displacement) / path if path else 0.0
+    slope_atr = abs(displacement) / (atr * window) if atr else 0.0
+    if efficiency >= trend_efficiency_min and slope_atr >= trend_slope_atr_min:
+        regime, direction = "TRENDING", "BULLISH" if displacement > 0 else "BEARISH"
+        guidance = ["Evaluate trend-following or pullback playbooks; require independent entry confirmation."]
+    elif efficiency <= range_efficiency_max and slope_atr <= range_slope_atr_max:
+        regime, direction = "RANGING", "NEUTRAL"
+        guidance = ["Evaluate mean-reversion only near validated range boundaries; avoid chasing breakouts."]
+    else:
+        regime, direction = "UNCERTAIN", "NEUTRAL"
+        guidance = ["WAIT or NO TRADE; do not force a strategy."]
+    return {
+        "regime": regime, "direction": direction, "window": window,
+        "sample_start": sample[0]["time"], "sample_end": sample[-1]["time"],
+        "metrics": {"path_efficiency": round(efficiency, 4), "displacement_atr_proxy_per_candle": round(slope_atr, 4), "mean_true_range_proxy": round(atr, 6)},
+        "thresholds": {"trend_efficiency_min": trend_efficiency_min, "range_efficiency_max": range_efficiency_max, "trend_slope_atr_min": trend_slope_atr_min, "range_slope_atr_max": range_slope_atr_max},
+        "strategy_guidance": guidance,
+        "method": "CLOSE_PATH_EFFICIENCY_AND_MEAN_TRUE_RANGE_HEURISTIC",
+        "data_status": "CALLER_SUPPLIED_NOT_PROVIDER_VERIFIED",
+        "trade_decision_allowed": False,
+        "note": "Heuristic context only; not predictive, not calibrated across instruments/timeframes, and not trade authorization."
+    }
