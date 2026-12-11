@@ -33,6 +33,7 @@ from groww_instruments import download_groww_instrument_master, parse_groww_inst
 from groww_client import GrowwApiError, get_groww_client
 from groww_data import normalize_groww_historical_payload
 from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master, reconcile_option_chain_with_instruments
+from risk_engine import preview_long_trade
 
 app = FastAPI(
     title="Indian Index Trading Research Assistant",
@@ -118,6 +119,20 @@ class GrowwHistoricalCandlesRequest(BaseModel):
 class MultiTimeframeCandles(BaseModel):
     index: str
     candles: Dict[str, List[Candle]]
+
+
+class RiskPreviewRequest(BaseModel):
+    direction: str = "LONG"
+    entry_price: Optional[float] = None
+    stop_loss: Optional[float] = None
+    target1: Optional[float] = None
+    target2: Optional[float] = None
+    lot_size: Optional[int] = None
+    tick_size: Optional[float] = None
+    risk_budget_rupees: Optional[float] = None
+    estimated_round_trip_cost_per_lot: Optional[float] = None
+    data_freshness: str = "UNVERIFIED"
+    contract_verified: bool = False
 
 
 class JournalEntry(BaseModel):
@@ -486,6 +501,12 @@ async def analyze_candles(payload: MultiTimeframeCandles):
             "independently. No broker execution is available."
         ),
     }
+
+
+@app.post("/risk/preview")
+async def risk_preview(data: RiskPreviewRequest):
+    """Calculate a conservative long-only position-size preview; never a signal."""
+    return preview_long_trade(data.dict())
 
 
 @app.post("/journal-entry")
