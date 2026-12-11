@@ -59,6 +59,22 @@ paths:
       responses:
         "200":
           description: Validation results and any data-quality warnings
+  /validate-contract:
+    post:
+      operationId: validateDerivativeContract
+      summary: Validate supplied Indian index futures or options contract metadata
+      description: >
+        Metadata checks only. Lot size and tick size must be supplied from a
+        current verified instrument master. This endpoint never authorizes a trade.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DerivativeContractRequest"
+      responses:
+        "200":
+          description: Contract metadata validation result
   /session-levels:
     post:
       operationId: getSessionLevels
@@ -162,6 +178,46 @@ components:
             as_of:
               type: string
               description: Optional ISO-8601 reference timestamp for freshness checking
+    DerivativeContractRequest:
+      type: object
+      required: [contract]
+      properties:
+        contract:
+          type: object
+          required: [underlying, product, exchange, tradingsymbol, expiry, instrument_token, lot_size, tick_size, source, as_of]
+          properties:
+            underlying:
+              type: string
+              enum: [NIFTY, BANKNIFTY, SENSEX]
+            product:
+              type: string
+              enum: [FUT, OPT]
+            option_type:
+              type: string
+              enum: [CE, PE]
+            strike:
+              type: number
+              exclusiveMinimum: 0
+            expiry:
+              type: string
+              format: date
+            exchange:
+              type: string
+            tradingsymbol:
+              type: string
+            instrument_token:
+              type: string
+            lot_size:
+              type: integer
+              minimum: 1
+            tick_size:
+              type: number
+              exclusiveMinimum: 0
+            source:
+              type: string
+            as_of:
+              type: string
+              format: date-time
     MultiTimeframeCandles:
       type: object
       required: [index, candles]
