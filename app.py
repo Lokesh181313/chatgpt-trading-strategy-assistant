@@ -3,7 +3,6 @@
 Market data is intentionally not fetched here yet. The Groww adapter will be
 added only after its current API permissions and hosting requirements are verified.
 """
-import base64
 import os
 from collections import defaultdict
 from datetime import datetime
