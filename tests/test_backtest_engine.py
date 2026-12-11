@@ -29,6 +29,9 @@ class BacktestEngineTests(unittest.TestCase):
         self.assertEqual(result["execution_model"], "SIGNAL_ON_COMPLETED_CLOSE_NEXT_BAR_OPEN_FILL")
         self.assertTrue(all(t["fees_rupees"] > 0 for t in result["trades"]))
         self.assertFalse(result["trade_decision_allowed"])
+        self.assertIn("win_rate_95pct_wilson_interval_pct", result)
+        self.assertIn("evidence_review", result)
+        self.assertIn(result["evidence_review"]["status"], ["ELIGIBLE_FOR_PAPER_TRADING_REVIEW", "INSUFFICIENT_OR_WEAK_EVIDENCE"])
 
     def test_invalid_or_nonchronological_candles_rejected(self):
         candles = sample_candles()
@@ -92,6 +95,12 @@ class BacktestEngineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "step_size"):
             run_donchian_walk_forward(sample_candles(),
                 lookback_candidates=[2], train_size=6, test_size=4, step_size=2)
+
+    def test_walk_forward_rejects_invalid_evidence_thresholds(self):
+        with self.assertRaisesRegex(ValueError, "min_oos_trades"):
+            run_donchian_walk_forward(sample_candles(), min_oos_trades=0)
+        with self.assertRaisesRegex(ValueError, "min_profit_factor"):
+            run_donchian_walk_forward(sample_candles(), min_profit_factor=0)
 
     def test_walk_forward_rejects_invalid_windows(self):
         with self.assertRaisesRegex(ValueError, "train_size"):
