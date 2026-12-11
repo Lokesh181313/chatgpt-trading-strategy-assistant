@@ -1,5 +1,6 @@
 import unittest
-from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master
+from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master, reconcile_option_chain_with_instruments
+from groww_instruments import parse_groww_instrument_csv
 
 CSV = (
  "exchange,exchange_token,trading_symbol,groww_symbol,name,instrument_type,segment,series,isin,underlying_symbol,underlying_exchange_token,expiry_date,strike_price,lot_size,tick_size,freeze_quantity,is_reserved,buy_allowed,sell_allowed\n"
@@ -30,6 +31,16 @@ class GrowwOptionReconciliationTests(unittest.TestCase):
         result = reconcile_option_chain_with_instrument_master(chain(), CSV, "2026-12-11T10:00:00+05:30", "BANKNIFTY", "2027-01-28")
         self.assertFalse(result["valid"])
         self.assertEqual(result["matched_count"], 0)
+
+    def test_reconciles_against_already_parsed_master_rows(self):
+        parsed = parse_groww_instrument_csv(CSV, "2026-12-11T10:00:00+05:30")
+        result = reconcile_option_chain_with_instruments(
+            chain(), parsed["instruments"], "NIFTY", "2027-01-28"
+        )
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["matched_count"], 2)
+        self.assertFalse(result["trade_decision_allowed"])
+        self.assertEqual(result["freshness"], "UNVERIFIED")
 
     def test_preserves_unverified_quote_freshness(self):
         result = reconcile_option_chain_with_instrument_master(chain(), CSV, "2026-12-11T10:00:00+05:30", "NIFTY", "2027-01-28")
