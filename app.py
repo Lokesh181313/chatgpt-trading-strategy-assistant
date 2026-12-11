@@ -37,6 +37,7 @@ from groww_data import normalize_groww_historical_payload
 from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master, reconcile_option_chain_with_instruments
 from risk_engine import preview_long_trade
 from backtest_engine import run_donchian_backtest, run_donchian_walk_forward
+from strategy_selector import select_strategy_shortlist
 from candle_store import store_candles, read_candle_dataset
 from portfolio_risk import check_portfolio_limits
 from journal_ledger import build_portfolio_snapshot, build_portfolio_snapshot_from_events
@@ -181,6 +182,12 @@ class WalkForwardBacktestRequest(BaseModel):
     fee_bps_per_side: float = 1.0
     slippage_bps_per_side: float = 1.0
     initial_capital: float = 100000.0
+
+
+class StrategyShortlistRequest(BaseModel):
+    regime: str
+    direction: str = "NEUTRAL"
+    candidates: List[Dict[str, Any]] = Field(default_factory=list, max_length=100)
 
 
 class RiskPreviewRequest(BaseModel):
@@ -604,6 +611,15 @@ async def analyze_candles(payload: MultiTimeframeCandles):
             "independently. No broker execution is available."
         ),
     }
+
+
+@app.post("/research/strategy-shortlist")
+async def research_strategy_shortlist(data: StrategyShortlistRequest):
+    """Filter caller-supplied playbooks by regime; never emits trade authorization."""
+    try:
+        return select_strategy_shortlist(data.regime, data.direction, data.candidates)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/research/market-regime")
