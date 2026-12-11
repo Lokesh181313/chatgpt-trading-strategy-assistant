@@ -3,7 +3,7 @@
 from decimal import Decimal, InvalidOperation
 
 
-def _number(data, field, *, positive=False):
+def _number(data, field, *, positive=False, non_negative=False):
     value = data.get(field)
     if value is None or isinstance(value, bool):
         raise ValueError(f"{field} is required.")
@@ -15,6 +15,8 @@ def _number(data, field, *, positive=False):
         raise ValueError(f"{field} must be finite.")
     if positive and result <= 0:
         raise ValueError(f"{field} must be greater than zero.")
+    if non_negative and result < 0:
+        raise ValueError(f"{field} cannot be negative.")
     return result
 
 
@@ -34,7 +36,7 @@ def check_portfolio_limits(data):
         proposed = _number(data, "proposed_trade_risk_rupees", positive=True)
         daily_pnl = _number(data, "realized_daily_pnl_rupees")
         weekly_pnl = _number(data, "realized_weekly_pnl_rupees")
-        open_risk = _number(data, "current_open_risk_rupees")
+        open_risk = _number(data, "current_open_risk_rupees", non_negative=True)
         max_trades = _count(data, "max_trades_per_day")
         trades_taken = _count(data, "trades_taken_today")
         max_losses = _count(data, "max_consecutive_losses")
