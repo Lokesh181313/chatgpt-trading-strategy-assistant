@@ -59,6 +59,22 @@ paths:
       responses:
         "200":
           description: Validation results and any data-quality warnings
+  /instruments/parse-groww-csv:
+    post:
+      operationId: parseGrowwInstrumentCsv
+      summary: Parse caller-supplied Groww instrument CSV for supported index derivatives
+      description: >
+        This endpoint parses CSV text supplied by the caller. It does not
+        download files, authenticate to Groww, or authorize trades.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrowwInstrumentCsvRequest"
+      responses:
+        "200":
+          description: Parsed instrument metadata and row-level validation errors
   /validate-contract:
     post:
       operationId: validateDerivativeContract
@@ -178,6 +194,17 @@ components:
             as_of:
               type: string
               description: Optional ISO-8601 reference timestamp for freshness checking
+    GrowwInstrumentCsvRequest:
+      type: object
+      required: [csv_text, as_of]
+      properties:
+        csv_text:
+          type: string
+          description: CSV contents copied from the official Groww instrument file
+        as_of:
+          type: string
+          format: date-time
+          description: Timestamp when the caller obtained the CSV
     DerivativeContractRequest:
       type: object
       required: [contract]
