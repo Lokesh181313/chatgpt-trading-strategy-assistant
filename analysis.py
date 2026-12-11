@@ -246,7 +246,6 @@ def validate_derivative_contract(contract: dict) -> dict:
         "trade_decision_allowed": False,
         "note": "Metadata validation only. Verify contract is active, expiry is tradable, lot size is current, and quote liquidity and freshness independently.",
     }
-}
 
 def compute_session_levels(candles):
     session_groups = defaultdict(list)
