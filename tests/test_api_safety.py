@@ -45,6 +45,15 @@ class ApiSafetyTests(unittest.TestCase):
         self.assertIn('"trade_decision_allowed": False', engine)
         self.assertNotIn('@app.post("/place-order")', source)
 
+    def test_journal_snapshot_is_stateless_and_non_authorizing(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        ledger = (ROOT / "journal_ledger.py").read_text(encoding="utf-8")
+        self.assertIn('@app.post("/journal/portfolio-snapshot")', source)
+        self.assertIn("build_portfolio_snapshot(data.dict())", source)
+        self.assertIn('"CALLER_SUPPLIED_UNVERIFIED"', ledger)
+        self.assertIn('"trade_decision_allowed": False', ledger)
+        self.assertIn("No persistence or broker sync is performed", ledger)
+
     def test_portfolio_guardrails_are_preview_only(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
         engine = (ROOT / "portfolio_risk.py").read_text(encoding="utf-8")
