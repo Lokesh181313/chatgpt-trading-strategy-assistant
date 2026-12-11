@@ -431,6 +431,41 @@ paths:
           description: Reconstructed trade state
         "401":
           description: Missing or invalid bearer token
+  /journal/portfolio-snapshot/stored:
+    post:
+      operationId: getStoredJournalPortfolioSnapshot
+      summary: Calculate a portfolio snapshot from authenticated stored trade events
+      security:
+        - JournalBearerAuth: []
+      parameters:
+        - in: query
+          name: as_of_date
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: User-reported unverified portfolio snapshot
+        "401":
+          description: Missing or invalid bearer token
+  /risk/portfolio-check/stored:
+    post:
+      operationId: checkStoredJournalPortfolioRisk
+      summary: Check risk limits using authenticated stored trade events
+      security:
+        - JournalBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoredPortfolioRiskRequest"
+      responses:
+        "200":
+          description: Guardrail result; never trade authorization
+        "401":
+          description: Missing or invalid bearer token
   /journal/portfolio-snapshot:
     post:
       operationId: calculateJournalPortfolioSnapshot
@@ -774,6 +809,17 @@ components:
         contract_verified:
           type: boolean
           default: false
+    StoredPortfolioRiskRequest:
+      type: object
+      required: [as_of_date, max_daily_loss_rupees, max_weekly_loss_rupees, max_open_risk_rupees, proposed_trade_risk_rupees]
+      properties:
+        as_of_date: {type: string, format: date}
+        max_daily_loss_rupees: {type: number, exclusiveMinimum: 0}
+        max_weekly_loss_rupees: {type: number, exclusiveMinimum: 0}
+        max_open_risk_rupees: {type: number, exclusiveMinimum: 0}
+        proposed_trade_risk_rupees: {type: number, exclusiveMinimum: 0}
+        max_trades_per_day: {type: integer, minimum: 1, default: 3}
+        max_consecutive_losses: {type: integer, minimum: 1, default: 3}
     JournalEventRequest:
       type: object
       required: [event_id, event_type, payload]
