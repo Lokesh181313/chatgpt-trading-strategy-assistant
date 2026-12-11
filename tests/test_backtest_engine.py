@@ -29,9 +29,6 @@ class BacktestEngineTests(unittest.TestCase):
         self.assertEqual(result["execution_model"], "SIGNAL_ON_COMPLETED_CLOSE_NEXT_BAR_OPEN_FILL")
         self.assertTrue(all(t["fees_rupees"] > 0 for t in result["trades"]))
         self.assertFalse(result["trade_decision_allowed"])
-        self.assertIn("win_rate_95pct_wilson_interval_pct", result)
-        self.assertIn("evidence_review", result)
-        self.assertIn(result["evidence_review"]["status"], ["ELIGIBLE_FOR_PAPER_TRADING_REVIEW", "INSUFFICIENT_OR_WEAK_EVIDENCE"])
 
     def test_invalid_or_nonchronological_candles_rejected(self):
         candles = sample_candles()
@@ -77,6 +74,9 @@ class BacktestEngineTests(unittest.TestCase):
             for trade in fold["test_trades"]:
                 self.assertGreaterEqual(trade["entry_time"], fold["test_start"])
         self.assertFalse(result["trade_decision_allowed"])
+        self.assertIn("win_rate_95pct_wilson_interval_pct", result)
+        self.assertIn("evidence_review", result)
+        self.assertIn(result["evidence_review"]["status"], ["ELIGIBLE_FOR_PAPER_TRADING_REVIEW", "INSUFFICIENT_OR_WEAK_EVIDENCE"])
 
     def test_walk_forward_skips_folds_without_training_trades(self):
         from datetime import datetime, timedelta
