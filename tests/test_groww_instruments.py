@@ -13,9 +13,9 @@ CSV_HEADER = (
 class GrowwInstrumentParserTests(unittest.TestCase):
     def test_parses_supported_index_option_and_future_rows(self):
         csv_text = CSV_HEADER + (
-            "NSE,123,NIFTY27JAN25000CE,NSE-NIFTY-28Jan27-25000-CE,,CE,FNO,,,,"
+            "NSE,123,NIFTY27JAN25000CE,NSE-NIFTY-28Jan27-25000-CE,,CE,FNO,,,"
             "NIFTY,26000,2027-01-28,25000,65,0.05,1800,0,1,1\n"
-            "BSE,456,SENSEX27JAN80000FUT,BSE-SENSEX-28Jan27-FUT,,FUT,FNO,,,,"
+            "BSE,456,SENSEX27JAN80000FUT,BSE-SENSEX-28Jan27-FUT,,FUT,FNO,,,"
             "SENSEX,999,2027-01-28,,20,0.05,1000,0,1,1\n"
             "NSE,789,RELIANCE, NSE-RELIANCE,,EQ,CASH,,,,,,,,1,0.05,1000,0,1,1\n"
         )
@@ -35,7 +35,7 @@ class GrowwInstrumentParserTests(unittest.TestCase):
 
     def test_rejects_invalid_metadata_row_without_inventing_values(self):
         csv_text = CSV_HEADER + (
-            "NSE,123,NIFTY27JAN25000CE,NSE-NIFTY-28Jan27-25000-CE,,CE,FNO,,,,"
+            "NSE,123,NIFTY27JAN25000CE,NSE-NIFTY-28Jan27-25000-CE,,CE,FNO,,,"
             "NIFTY,26000,not-a-date,25000,0,0,1800,0,1,1\n"
         )
         result = parse_groww_instrument_csv(csv_text, "2026-12-11T10:00:00+05:30")
