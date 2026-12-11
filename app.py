@@ -35,6 +35,7 @@ from groww_data import normalize_groww_historical_payload
 from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master, reconcile_option_chain_with_instruments
 from risk_engine import preview_long_trade
 from portfolio_risk import check_portfolio_limits
+from journal_ledger import build_portfolio_snapshot
 
 app = FastAPI(
     title="Indian Index Trading Research Assistant",
@@ -134,6 +135,12 @@ class RiskPreviewRequest(BaseModel):
     estimated_round_trip_cost_per_lot: Optional[float] = None
     data_freshness: str = "UNVERIFIED"
     contract_verified: bool = False
+
+
+class JournalSnapshotRequest(BaseModel):
+    as_of_date: str
+    closed_trades: List[Dict[str, Any]]
+    open_positions: List[Dict[str, Any]]
 
 
 class PortfolioRiskRequest(BaseModel):
@@ -522,6 +529,12 @@ async def analyze_candles(payload: MultiTimeframeCandles):
 async def risk_preview(data: RiskPreviewRequest):
     """Calculate a conservative long-only position-size preview; never a signal."""
     return preview_long_trade(data.dict())
+
+
+@app.post("/journal/portfolio-snapshot")
+async def journal_portfolio_snapshot(data: JournalSnapshotRequest):
+    """Derive a risk snapshot from caller-supplied journal rows; no persistence."""
+    return build_portfolio_snapshot(data.dict())
 
 
 @app.post("/risk/portfolio-check")
