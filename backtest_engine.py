@@ -105,7 +105,7 @@ def _metrics(trades, equity_curve, initial_capital):
 
 def run_donchian_backtest(candles, lookback=20, quantity=1, point_value=1,
                           fee_bps_per_side=1.0, slippage_bps_per_side=1.0,
-                          initial_capital=100000.0):
+                          initial_capital=100000.0, evaluation_start_index=None):
     """Run a long-only breakout baseline; no orders are sent to any broker."""
     rows = validate_backtest_candles(candles)
     if isinstance(lookback, bool) or not isinstance(lookback, int) or lookback < 2:
@@ -117,9 +117,12 @@ def run_donchian_backtest(candles, lookback=20, quantity=1, point_value=1,
     slip_bps = _finite_number(slippage_bps_per_side, "slippage_bps_per_side", 0)
     capital = _finite_number(initial_capital, "initial_capital", 0, False)
 
+    start_index = lookback if evaluation_start_index is None else evaluation_start_index
+    if isinstance(start_index, bool) or not isinstance(start_index, int) or start_index < lookback or start_index >= len(rows):
+        raise ValueError("evaluation_start_index must be an integer between lookback and the final candle.")
     trades, equity_curve = [], [capital]
     position = None
-    for index in range(lookback, len(rows)):
+    for index in range(start_index, len(rows)):
         candle = rows[index]
         history = rows[index - lookback:index]
         prior_high = max(item["high"] for item in history)
@@ -183,5 +186,110 @@ def run_donchian_backtest(candles, lookback=20, quantity=1, point_value=1,
             "No intrabar stop/target ordering, queue position, partial fills or market impact model.",
             "Fees and slippage are user-supplied estimates, not broker-verified charges.",
             "This baseline is not evidence of future profitability.",
+        ],
+    }
+
+
+
+def run_donchian_walk_forward(candles, lookback_candidates=(5, 10, 20),
+                              train_size=100, test_size=30, step_size=30,
+                              min_training_trades=3, quantity=1, point_value=1,
+                              fee_bps_per_side=1.0, slippage_bps_per_side=1.0,
+                              initial_capital=100000.0):
+    """Sequential rolling walk-forward selection; each test fold is untouched by tuning."""
+    rows = validate_backtest_candles(candles)
+    if not isinstance(lookback_candidates, (list, tuple)) or not lookback_candidates:
+        raise ValueError("lookback_candidates must be a non-empty list of integers.")
+    candidates = sorted(set(lookback_candidates))
+    if any(isinstance(v, bool) or not isinstance(v, int) or v < 2 for v in candidates):
+        raise ValueError("Every lookback candidate must be an integer of at least 2.")
+    for name, value in (("train_size", train_size), ("test_size", test_size),
+                        ("step_size", step_size), ("min_training_trades", min_training_trades)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError(f"{name} must be a positive integer.")
+    if train_size <= max(candidates):
+        raise ValueError("train_size must be greater than the largest lookback candidate.")
+    if test_size < 2:
+        raise ValueError("test_size must be at least 2.")
+    capital = _finite_number(initial_capital, "initial_capital", 0, False)
+    folds, all_test_trades = [], []
+    start = 0
+    while start + train_size + test_size <= len(rows):
+        train = rows[start:start + train_size]
+        test = rows[start + train_size:start + train_size + test_size]
+        scored = []
+        for lookback in candidates:
+            train_result = run_donchian_backtest(
+                train, lookback=lookback, quantity=quantity, point_value=point_value,
+                fee_bps_per_side=fee_bps_per_side,
+                slippage_bps_per_side=slippage_bps_per_side,
+                initial_capital=capital,
+            )
+            metrics = train_result["metrics"]
+            if metrics["trade_count"] >= min_training_trades:
+                scored.append((metrics["expectancy_per_trade_rupees"], lookback, metrics["trade_count"]))
+        if not scored:
+            folds.append({
+                "fold": len(folds) + 1, "status": "SKIPPED_INSUFFICIENT_TRAINING_TRADES",
+                "train_start": train[0]["time"], "train_end": train[-1]["time"],
+                "test_start": test[0]["time"], "test_end": test[-1]["time"],
+                "selected_lookback": None, "test_metrics": _metrics([], [capital], capital),
+            })
+            start += step_size
+            continue
+        # Deterministic tie break: smaller lookback after equal training expectancy.
+        best_expectancy = max(item[0] for item in scored)
+        selected = min(item[1] for item in scored if item[0] == best_expectancy)
+        warmup = train[-selected:]
+        test_input = warmup + test
+        oos = run_donchian_backtest(
+            test_input, lookback=selected, quantity=quantity, point_value=point_value,
+            fee_bps_per_side=fee_bps_per_side,
+            slippage_bps_per_side=slippage_bps_per_side,
+            initial_capital=capital,
+            evaluation_start_index=len(warmup),
+        )
+        test_trades = oos["trades"]
+        all_test_trades.extend(test_trades)
+        capital += oos["metrics"]["net_pnl_rupees"]
+        folds.append({
+            "fold": len(folds) + 1, "status": "OUT_OF_SAMPLE_TESTED",
+            "train_start": train[0]["time"], "train_end": train[-1]["time"],
+            "test_start": test[0]["time"], "test_end": test[-1]["time"],
+            "selected_lookback": selected,
+            "training_candidates": [
+                {"lookback": item[1], "expectancy_rupees": round(item[0], 2),
+                 "trade_count": item[2]} for item in sorted(scored, key=lambda x: x[1])
+            ],
+            "test_metrics": oos["metrics"],
+            "test_trades": test_trades,
+        })
+        start += step_size
+    tested_folds = [fold for fold in folds if fold["status"] == "OUT_OF_SAMPLE_TESTED"]
+    aggregate_equity = [ _finite_number(initial_capital, "initial_capital", 0, False) ]
+    equity = aggregate_equity[0]
+    for trade in all_test_trades:
+        equity += trade["net_pnl_rupees"]
+        aggregate_equity.append(equity)
+    return {
+        "status": "WALK_FORWARD_COMPLETE" if tested_folds else "INSUFFICIENT_DATA",
+        "strategy": "DONCHIAN_LONG_ONLY_WALK_FORWARD",
+        "method": "ROLLING_CHRONOLOGICAL_TRAIN_SELECT_THEN_UNTOUCHED_TEST",
+        "random_shuffle": False,
+        "lookback_candidates": candidates,
+        "train_size": train_size, "test_size": test_size, "step_size": step_size,
+        "min_training_trades": min_training_trades,
+        "fold_count": len(folds), "tested_fold_count": len(tested_folds),
+        "skipped_fold_count": len(folds) - len(tested_folds),
+        "out_of_sample_metrics": _metrics(all_test_trades, aggregate_equity, aggregate_equity[0]),
+        "folds": folds,
+        "data_status": "CALLER_SUPPLIED_NOT_PROVIDER_VERIFIED",
+        "trade_decision_allowed": False,
+        "limitations": [
+            "Lookback selection uses only each fold's training window; no random shuffle is used.",
+            "Test folds are sequential and may be adjacent or overlap only if caller sets step_size below test_size.",
+            "The strategy is a simple long-only underlying/futures point-value baseline, not an options model.",
+            "This is research evidence only; it does not establish future profitability or authorize trades.",
+            "Transaction costs and slippage are caller-supplied estimates.",
         ],
     }
