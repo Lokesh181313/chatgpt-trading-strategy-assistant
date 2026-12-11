@@ -40,6 +40,7 @@ from backtest_engine import run_donchian_backtest, run_donchian_walk_forward
 from strategy_selector import select_strategy_shortlist
 from strategy_library import list_research_playbooks
 from strategy_backtests import run_rsi_bollinger_mean_reversion, run_moving_average_pullback
+from research_comparison import compare_backtest_results
 from candle_store import store_candles, read_candle_dataset
 from portfolio_risk import check_portfolio_limits
 from journal_ledger import build_portfolio_snapshot, build_portfolio_snapshot_from_events
@@ -184,6 +185,10 @@ class WalkForwardBacktestRequest(BaseModel):
     fee_bps_per_side: float = 1.0
     slippage_bps_per_side: float = 1.0
     initial_capital: float = 100000.0
+
+
+class ResearchComparisonRequest(BaseModel):
+    results: List[Dict[str, Any]] = Field(min_length=2, max_length=20)
 
 
 class MovingAverageBacktestRequest(BaseModel):
@@ -642,6 +647,15 @@ async def analyze_candles(payload: MultiTimeframeCandles):
             "independently. No broker execution is available."
         ),
     }
+
+
+@app.post("/research/backtest/compare")
+async def compare_research_backtests(data: ResearchComparisonRequest):
+    """Compare results only when dataset and execution assumptions match."""
+    try:
+        return compare_backtest_results(data.results)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/research/backtest/moving-average-pullback")
