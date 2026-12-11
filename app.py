@@ -28,6 +28,7 @@ from analysis import (
     tag_sessions_local,
     validate_candles,
     validate_derivative_contract,
+    classify_market_regime,
 )
 from charts import generate_smc_chart
 from groww_instruments import download_groww_instrument_master, parse_groww_instrument_csv, select_groww_contract
@@ -167,6 +168,15 @@ class BacktestRequest(BaseModel):
     min_tested_folds: int = 5
     min_profit_factor: float = 1.2
     max_drawdown_pct: float = 15.0
+
+
+class MarketRegimeRequest(BaseModel):
+    candles: List[Dict[str, Any]] = Field(min_length=6, max_length=20000)
+    window: int = 20
+    trend_efficiency_min: float = 0.45
+    range_efficiency_max: float = 0.25
+    trend_slope_atr_min: float = 0.35
+    range_slope_atr_max: float = 0.20
 
 
 class WalkForwardBacktestRequest(BaseModel):
@@ -618,6 +628,15 @@ async def analyze_candles(payload: MultiTimeframeCandles):
 @app.post("/research/market-regime")
 async def research_market_regime(data: MarketRegimeRequest):
     """Classify supplied completed candles; descriptive research only."""
+    try:
+        return classify_market_regime(**data.dict())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/research/market-regime")
+async def market_regime(data: MarketRegimeRequest):
+    """Classify supplied candles as trending, ranging or uncertain; research only."""
     try:
         return classify_market_regime(**data.dict())
     except ValueError as exc:
