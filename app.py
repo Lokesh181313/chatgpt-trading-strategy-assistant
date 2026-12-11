@@ -36,7 +36,7 @@ from groww_data import normalize_groww_historical_payload
 from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master, reconcile_option_chain_with_instruments
 from risk_engine import preview_long_trade
 from portfolio_risk import check_portfolio_limits
-from journal_ledger import build_portfolio_snapshot
+from journal_ledger import build_portfolio_snapshot, build_portfolio_snapshot_from_events
 from journal_store import add_journal_record, list_journal_records
 from journal_events import append_trade_event, list_trade_events, reconstruct_trades
 
@@ -143,6 +143,16 @@ class RiskPreviewRequest(BaseModel):
 class JournalRecordRequest(BaseModel):
     client_trade_id: str = Field(min_length=1, max_length=128)
     payload: Dict[str, Any]
+
+
+class StoredPortfolioRiskRequest(BaseModel):
+    as_of_date: str
+    max_daily_loss_rupees: float
+    max_weekly_loss_rupees: float
+    max_open_risk_rupees: float
+    proposed_trade_risk_rupees: float
+    max_trades_per_day: int = 3
+    max_consecutive_losses: int = 3
 
 
 class JournalEventRequest(BaseModel):
@@ -607,6 +617,45 @@ async def get_journal_state(limit: int = 500, authorization: Optional[str] = Hea
         return {"status": "RECONSTRUCTED", **reconstruct_trades(events)}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/journal/portfolio-snapshot/stored")
+async def stored_journal_portfolio_snapshot(as_of_date: str, authorization: Optional[str] = Header(default=None)):
+    require_journal_token(authorization)
+    try:
+        events = list_trade_events(journal_database_path(), 1000)
+        return build_portfolio_snapshot_from_events(events, as_of_date)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/risk/portfolio-check/stored")
+async def stored_portfolio_risk_check(data: StoredPortfolioRiskRequest, authorization: Optional[str] = Header(default=None)):
+    require_journal_token(authorization)
+    try:
+        events = list_trade_events(journal_database_path(), 1000)
+        snapshot = build_portfolio_snapshot_from_events(events, data.as_of_date)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if snapshot.get("status") != "SNAPSHOT_CALCULATED":
+        return {"status": "BLOCKED", "errors": snapshot.get("errors", ["Stored journal snapshot could not be calculated."]),
+                "trade_allowed": False, "trade_decision_allowed": False,
+                "source_status": snapshot.get("source_status", "USER_REPORTED_UNVERIFIED")}
+    risk_input = data.dict()
+    risk_input.update({
+        "realized_daily_pnl_rupees": snapshot["realized_daily_pnl_rupees"],
+        "realized_weekly_pnl_rupees": snapshot["realized_weekly_pnl_rupees"],
+        "current_open_risk_rupees": snapshot["current_open_risk_rupees"],
+        "trades_taken_today": snapshot["trades_taken_today"],
+        "consecutive_losses": snapshot["consecutive_losses"],
+    })
+    result = check_portfolio_limits(risk_input)
+    result["source_status"] = snapshot["source_status"]
+    result["journal_snapshot"] = snapshot
+    result["trade_allowed"] = False
+    result["trade_decision_allowed"] = False
+    result["note"] = "Risk limits use user-reported journal events, not broker-verified positions or P&L. Guardrail preview only; never trade authorization."
+    return result
 
 
 @app.post("/journal/portfolio-snapshot")
