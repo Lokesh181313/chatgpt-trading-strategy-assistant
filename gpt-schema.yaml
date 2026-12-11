@@ -185,6 +185,20 @@ paths:
           description: Candle dataset with integrity and source status
         "422":
           description: Invalid dataset query
+  /research/market-regime:
+    post:
+      operationId: classifyResearchMarketRegime
+      summary: Classify supplied candles as trending, ranging or uncertain
+      description: Descriptive heuristic only. It never emits a trade signal or authorizes trading.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarketRegimeRequest"
+      responses:
+        "200": {description: Regime label and diagnostic metrics}
+        "422": {description: Invalid candle data or thresholds}
   /research/backtest/donchian/walk-forward:
     post:
       operationId: runDonchianWalkForward
@@ -790,6 +804,20 @@ components:
         min_efficiency_trend: {type: number, exclusiveMinimum: 0, maximum: 1, default: 0.35}
         max_efficiency_range: {type: number, exclusiveMinimum: 0, maximum: 1, default: 0.20}
         high_volatility_multiple: {type: number, exclusiveMinimum: 1, default: 2.0}
+    MarketRegimeRequest:
+      type: object
+      required: [candles]
+      properties:
+        candles:
+          type: array
+          minItems: 1
+          maxItems: 5000
+          items: {type: object}
+        window: {type: integer, minimum: 10, default: 30}
+        trend_efficiency_min: {type: number, exclusiveMinimum: 0, maximum: 1, default: 0.55}
+        range_efficiency_max: {type: number, exclusiveMinimum: 0, maximum: 1, default: 0.25}
+        min_trend_atr_multiple: {type: number, exclusiveMinimum: 0, default: 2.5}
+        max_range_atr_multiple: {type: number, exclusiveMinimum: 0, default: 6.0}
     WalkForwardBacktestRequest:
       type: object
       required: [candles]
