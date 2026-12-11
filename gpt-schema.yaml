@@ -152,6 +152,23 @@ paths:
       responses:
         "200":
           description: Validation results and any data-quality warnings
+  /instruments/select-groww-contract:
+    post:
+      operationId: selectGrowwDerivativeContract
+      summary: Resolve one exact index derivative contract from Groww instrument-master CSV
+      description: >
+        Matches underlying, FUT/OPT, expiry, strike and CE/PE exactly against
+        caller-supplied Groww CSV metadata. Rejects expired, missing, ambiguous
+        or buy-disabled contracts. Metadata match does not prove live tradability.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrowwContractSelectionRequest"
+      responses:
+        "200":
+          description: Exact contract metadata match or explicit validation errors
   /instruments/parse-groww-csv:
     post:
       operationId: parseGrowwInstrumentCsv
@@ -250,6 +267,31 @@ paths:
           description: Journal integration is not configured
 components:
   schemas:
+    GrowwContractSelectionRequest:
+      type: object
+      required: [csv_text, as_of, underlying, product, expiry]
+      properties:
+        csv_text:
+          type: string
+        as_of:
+          type: string
+          format: date-time
+          description: Caller-supplied timestamp for the instrument-master snapshot.
+        underlying:
+          type: string
+          enum: [NIFTY, BANKNIFTY, SENSEX]
+        product:
+          type: string
+          enum: [FUT, OPT]
+        expiry:
+          type: string
+          format: date
+        strike:
+          type: number
+          exclusiveMinimum: 0
+        option_type:
+          type: string
+          enum: [CE, PE]
     GrowwLtpRequest:
       type: object
       required: [exchange_symbols]
