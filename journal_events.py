@@ -32,15 +32,16 @@ def _reject_secrets(value, path="payload"):
             _reject_secrets(child, f"{path}[{index}]")
 
 
-def _number(value, field, positive=True):
+def _number(value, field, positive=True, non_negative=False):
     if value is None or isinstance(value, bool):
         raise ValueError(f"{field} is required.")
     try:
         result = Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError):
         raise ValueError(f"{field} must be numeric.")
-    if not result.is_finite() or (positive and result <= 0):
-        raise ValueError(f"{field} must be a finite number greater than zero.")
+    if not result.is_finite() or (positive and result <= 0) or (non_negative and result < 0):
+        qualifier = "non-negative" if non_negative else "greater than zero"
+        raise ValueError(f"{field} must be a finite number {qualifier}.")
     return result
 
 
@@ -88,7 +89,7 @@ def validate_event(event_type, payload):
         clean["stop_loss"] = str(_number(payload.get("stop_loss"), "stop_loss"))
     else:
         clean["exit_price"] = str(_number(payload.get("exit_price"), "exit_price"))
-        clean["total_costs_rupees"] = str(_number(payload.get("total_costs_rupees", 0), "total_costs_rupees", positive=False))
+        clean["total_costs_rupees"] = str(_number(payload.get("total_costs_rupees", 0), "total_costs_rupees", positive=False, non_negative=True))
     return clean
 
 
