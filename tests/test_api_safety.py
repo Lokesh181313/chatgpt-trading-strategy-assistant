@@ -45,6 +45,16 @@ class ApiSafetyTests(unittest.TestCase):
         self.assertIn('"trade_decision_allowed": False', engine)
         self.assertNotIn('@app.post("/place-order")', source)
 
+    def test_persistent_journal_routes_require_bearer_auth(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        store = (ROOT / "journal_store.py").read_text(encoding="utf-8")
+        self.assertIn('@app.post("/journal/records")', source)
+        self.assertIn('@app.get("/journal/records")', source)
+        self.assertIn("require_journal_token(authorization)", source)
+        self.assertIn("secrets.compare_digest", source)
+        self.assertIn("UNIQUE", store)
+        self.assertIn("append-only", store)
+
     def test_journal_snapshot_is_stateless_and_non_authorizing(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
         ledger = (ROOT / "journal_ledger.py").read_text(encoding="utf-8")
