@@ -56,6 +56,109 @@ def tag_sessions_local(candles):
     ]
 
 
+
+TIMEFRAME_MAX_AGE_MINUTES = {
+    "M5": 10,
+    "M15": 30,
+    "H1": 120,
+    "H4": 360,
+    "D1": 2160,
+}
+
+
+def validate_candles(
+    candles: list[dict],
+    timeframe: Optional[str] = None,
+    as_of: Optional[str] = None,
+) -> dict:
+    """Validate supplied OHLCV candles without assuming an exchange calendar."""
+    import math
+
+    errors = []
+    warnings = []
+    parsed_times = []
+    seen = set()
+    timeframe_key = timeframe.upper() if timeframe else None
+
+    if timeframe_key and timeframe_key not in TIMEFRAME_MAX_AGE_MINUTES:
+        errors.append({"code": "UNSUPPORTED_TIMEFRAME", "message": "Timeframe must be M5, M15, H1, H4 or D1."})
+    if not candles:
+        errors.append({"code": "EMPTY_CANDLES", "message": "No candles supplied."})
+
+    for index, candle in enumerate(candles):
+        try:
+            timestamp = india_market_datetime(candle["time"])
+            parsed_times.append((index, timestamp))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            errors.append({"code": "INVALID_TIMESTAMP", "index": index, "message": "Candle time must be valid ISO-8601."})
+            continue
+
+        stamp_key = timestamp.isoformat()
+        if stamp_key in seen:
+            errors.append({"code": "DUPLICATE_TIMESTAMP", "index": index, "message": "Duplicate candle timestamp."})
+        seen.add(stamp_key)
+
+        values = {}
+        for field in ("open", "high", "low", "close", "volume"):
+            try:
+                value = float(candle[field])
+                if not math.isfinite(value):
+                    raise ValueError("not finite")
+                values[field] = value
+            except (KeyError, TypeError, ValueError, OverflowError):
+                errors.append({"code": "INVALID_NUMERIC_VALUE", "index": index, "field": field, "message": f"{field} must be finite and numeric."})
+
+        if len(values) == 5:
+            if values["volume"] < 0:
+                errors.append({"code": "NEGATIVE_VOLUME", "index": index, "message": "Volume cannot be negative."})
+            if values["high"] < max(values["open"], values["close"], values["low"]):
+                errors.append({"code": "INVALID_HIGH", "index": index, "message": "High must be at least open, close and low."})
+            if values["low"] > min(values["open"], values["close"], values["high"]):
+                errors.append({"code": "INVALID_LOW", "index": index, "message": "Low must be at most open, close and high."})
+
+    for previous, current in zip(parsed_times, parsed_times[1:]):
+        if current[1] < previous[1]:
+            errors.append({"code": "OUT_OF_ORDER_TIMESTAMP", "index": current[0], "message": "Candles must be ordered oldest to newest."})
+
+    latest = max((item[1] for item in parsed_times), default=None)
+    freshness = {
+        "checked": False,
+        "is_fresh": None,
+        "latest_timestamp_ist": latest.isoformat() if latest else None,
+        "max_age_minutes": TIMEFRAME_MAX_AGE_MINUTES.get(timeframe_key),
+    }
+    if as_of is not None:
+        try:
+            reference_time = india_market_datetime(as_of)
+            freshness["checked"] = True
+            if latest is not None:
+                age_minutes = (reference_time - latest).total_seconds() / 60
+                freshness["age_minutes"] = round(age_minutes, 2)
+                if age_minutes < -1:
+                    errors.append({"code": "FUTURE_CANDLE", "message": "Latest candle timestamp is in the future."})
+                    freshness["is_fresh"] = False
+                elif timeframe_key is None:
+                    warnings.append({"code": "TIMEFRAME_REQUIRED_FOR_FRESHNESS", "message": "Supply a timeframe to evaluate freshness."})
+                else:
+                    freshness["is_fresh"] = age_minutes <= TIMEFRAME_MAX_AGE_MINUTES[timeframe_key]
+                    if not freshness["is_fresh"]:
+                        warnings.append({"code": "STALE_DATA", "message": "Latest candle exceeds the configured freshness window."})
+            else:
+                freshness["is_fresh"] = False
+        except (TypeError, ValueError, OverflowError):
+            errors.append({"code": "INVALID_AS_OF_TIMESTAMP", "message": "as_of must be valid ISO-8601."})
+
+    return {
+        "valid": not errors,
+        "errors": errors,
+        "warnings": warnings,
+        "candle_count": len(candles),
+        "timeframe": timeframe_key,
+        "freshness": freshness,
+        "trade_decision_allowed": False,
+        "note": "Structural checks only. Exchange holidays, special sessions, instrument identity, provider authenticity and missing intraday bars need separate authoritative checks.",
+    }
+
 def compute_session_levels(candles):
     session_groups = defaultdict(list)
     for candle in candles:
