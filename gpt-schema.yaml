@@ -300,6 +300,23 @@ paths:
               schema:
                 type: string
                 format: binary
+  /risk/preview:
+    post:
+      operationId: previewTradeRisk
+      summary: Calculate long-only position size, maximum loss and target rewards
+      description: >
+        Preview only. Requires verified contract metadata, verified data freshness,
+        an explicit risk budget and estimated round-trip costs. Never authorizes or
+        places a trade; quantity is zero when any required input is missing or invalid.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RiskPreviewRequest"
+      responses:
+        "200":
+          description: Risk preview or explicit BLOCKED result
   /journal-entry:
     post:
       operationId: saveJournalEntry
@@ -561,6 +578,49 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/Candle"
+    RiskPreviewRequest:
+      type: object
+      required: []
+      properties:
+        direction:
+          type: string
+          enum: [LONG]
+          default: LONG
+        entry_price:
+          type: number
+          exclusiveMinimum: 0
+        stop_loss:
+          type: number
+          exclusiveMinimum: 0
+        target1:
+          type: number
+          exclusiveMinimum: 0
+        target2:
+          type: number
+          exclusiveMinimum: 0
+        lot_size:
+          type: integer
+          minimum: 1
+          description: Must come from a verified current instrument master.
+        tick_size:
+          type: number
+          exclusiveMinimum: 0
+          description: Must come from verified contract metadata.
+        risk_budget_rupees:
+          type: number
+          exclusiveMinimum: 0
+          description: User-defined maximum rupee risk; no universal default is assumed.
+        estimated_round_trip_cost_per_lot:
+          type: number
+          minimum: 0
+          description: User-supplied estimate; not a live brokerage/tax calculation.
+        data_freshness:
+          type: string
+          enum: [VERIFIED, UNVERIFIED]
+          default: UNVERIFIED
+        contract_verified:
+          type: boolean
+          default: false
     JournalEntry:
       type: object
       required: [title, symbol, entry_price, stop_loss, target_price]
