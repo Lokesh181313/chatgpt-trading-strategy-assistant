@@ -34,6 +34,7 @@ from groww_client import GrowwApiError, get_groww_client
 from groww_data import normalize_groww_historical_payload
 from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master, reconcile_option_chain_with_instruments
 from risk_engine import preview_long_trade
+from portfolio_risk import check_portfolio_limits
 
 app = FastAPI(
     title="Indian Index Trading Research Assistant",
@@ -133,6 +134,20 @@ class RiskPreviewRequest(BaseModel):
     estimated_round_trip_cost_per_lot: Optional[float] = None
     data_freshness: str = "UNVERIFIED"
     contract_verified: bool = False
+
+
+class PortfolioRiskRequest(BaseModel):
+    max_daily_loss_rupees: Optional[float] = None
+    max_weekly_loss_rupees: Optional[float] = None
+    max_open_risk_rupees: Optional[float] = None
+    proposed_trade_risk_rupees: Optional[float] = None
+    realized_daily_pnl_rupees: Optional[float] = None
+    realized_weekly_pnl_rupees: Optional[float] = None
+    current_open_risk_rupees: Optional[float] = None
+    max_trades_per_day: Optional[int] = None
+    trades_taken_today: Optional[int] = None
+    max_consecutive_losses: Optional[int] = None
+    consecutive_losses: Optional[int] = None
 
 
 class JournalEntry(BaseModel):
@@ -507,6 +522,12 @@ async def analyze_candles(payload: MultiTimeframeCandles):
 async def risk_preview(data: RiskPreviewRequest):
     """Calculate a conservative long-only position-size preview; never a signal."""
     return preview_long_trade(data.dict())
+
+
+@app.post("/risk/portfolio-check")
+async def portfolio_risk_check(data: PortfolioRiskRequest):
+    """Check supplied portfolio snapshot against user-defined risk limits."""
+    return check_portfolio_limits(data.dict())
 
 
 @app.post("/journal-entry")
