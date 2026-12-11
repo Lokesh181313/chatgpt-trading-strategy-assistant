@@ -32,7 +32,7 @@ from charts import generate_smc_chart
 from groww_instruments import download_groww_instrument_master, parse_groww_instrument_csv, select_groww_contract
 from groww_client import GrowwApiError, get_groww_client
 from groww_data import normalize_groww_historical_payload
-from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master
+from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master, reconcile_option_chain_with_instruments
 
 app = FastAPI(
     title="Indian Index Trading Research Assistant",
@@ -203,6 +203,63 @@ async def groww_option_chain_validated(data: GrowwOptionChainRequest):
     try:
         payload = get_groww_client().get_option_chain(data.exchange, data.underlying, data.expiry_date)
         return {"provider": "Groww", "mode": "read_only", **normalize_groww_option_chain(payload)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except GrowwApiError as exc:
+        code = 503 if "not configured" in str(exc) else 502
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+
+@app.post("/groww/market-data/option-chain/snapshot")
+async def groww_option_chain_snapshot(data: GrowwOptionChainRequest):
+    """Fetch option chain and public instrument master as one read-only snapshot."""
+    try:
+        payload = get_groww_client().get_option_chain(data.exchange, data.underlying, data.expiry_date)
+        chain = normalize_groww_option_chain(payload)
+        master = download_groww_instrument_master()
+        if not master.get("valid"):
+            return {
+                "status": "BLOCKED",
+                "underlying": data.underlying,
+                "expiry": data.expiry_date,
+                "option_chain": chain,
+                "instrument_master": {
+                    "valid": False,
+                    "errors": master.get("errors", []),
+                    "retrieved_at": master.get("retrieved_at"),
+                },
+                "reconciliation": None,
+                "freshness": "UNVERIFIED",
+                "trade_decision_allowed": False,
+                "reason": "Instrument-master refresh failed; contract reconciliation cannot be completed.",
+            }
+        reconciliation = reconcile_option_chain_with_instruments(
+            chain, master.get("instruments", []), data.underlying, data.expiry_date
+        )
+        ready_for_research = bool(chain.get("valid") and reconciliation.get("valid"))
+        return {
+            "status": "RESEARCH_DATA_AVAILABLE" if ready_for_research else "BLOCKED",
+            "provider": "Groww",
+            "mode": "read_only",
+            "underlying": data.underlying,
+            "expiry": data.expiry_date,
+            "captured_at": chain.get("captured_at"),
+            "option_chain": chain,
+            "instrument_master": {
+                "valid": master.get("valid"),
+                "count": master.get("count"),
+                "retrieved_at": master.get("retrieved_at"),
+                "content_sha256": master.get("content_sha256"),
+                "effective_date_verified": master.get("effective_date_verified", False),
+            },
+            "reconciliation": reconciliation,
+            "freshness": {
+                "option_quotes": "UNVERIFIED",
+                "instrument_master_effective_date": "UNVERIFIED",
+            },
+            "trade_decision_allowed": False,
+            "reason": "Combined data snapshot is for research only. Quote timestamps and instrument-master effective date are not verified.",
+        }
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except GrowwApiError as exc:
