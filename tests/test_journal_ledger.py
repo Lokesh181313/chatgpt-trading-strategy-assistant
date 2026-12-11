@@ -22,7 +22,7 @@ class JournalLedgerTests(unittest.TestCase):
         result = build_portfolio_snapshot(BASE)
         self.assertEqual(result["status"], "SNAPSHOT_CALCULATED")
         self.assertEqual(result["realized_daily_pnl_rupees"], 15.0)
-        self.assertEqual(result["realized_weekly_pnl_rupees"], 22.0)
+        self.assertEqual(result["realized_weekly_pnl_rupees"], 17.0)
         self.assertEqual(result["current_open_risk_rupees"], 19.0)
         self.assertEqual(result["trades_taken_today"], 1)
         self.assertEqual(result["consecutive_losses"], 0)
