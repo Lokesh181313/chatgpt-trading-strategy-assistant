@@ -3,11 +3,11 @@ from datetime import datetime, timezone
 from analysis import validate_candles
 
 INTERVAL_TO_TIMEFRAME = {
-    "1minute": "M5",  # freshness gate is conservative for the intraday engine
+    "1minute": "M1",
     "5minute": "M5",
-    "10minute": "M15",
+    "10minute": "M10",
     "15minute": "M15",
-    "30minute": "H1",
+    "30minute": "M30",
     "60minute": "H1",
     "day": "D1",
 }
