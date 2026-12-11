@@ -131,6 +131,15 @@ class ApiSafetyTests(unittest.TestCase):
         self.assertIn('"trade_decision_allowed": False', engine)
         self.assertEqual(schema.count("  /research/backtest/moving-average-pullback:"), 1)
 
+    def test_backtest_comparison_endpoint_requires_matched_research_context(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        schema = (ROOT / "gpt-schema.yaml").read_text(encoding="utf-8")
+        engine = (ROOT / "research_comparison.py").read_text(encoding="utf-8")
+        self.assertEqual(source.count('@app.post("/research/backtest/compare")'), 1)
+        self.assertIn("compare_backtest_results(data.results)", source)
+        self.assertIn('"trade_decision_allowed": False', engine)
+        self.assertEqual(schema.count("  /research/backtest/compare:"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
