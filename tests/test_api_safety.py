@@ -93,6 +93,16 @@ class ApiSafetyTests(unittest.TestCase):
         self.assertEqual(schema.count("  /research/market-regime:"), 1)
         self.assertIn("trade_decision_allowed", source)
 
+    def test_strategy_shortlist_is_research_only(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        selector = (ROOT / "strategy_selector.py").read_text(encoding="utf-8")
+        schema = (ROOT / "gpt-schema.yaml").read_text(encoding="utf-8")
+        self.assertEqual(source.count('@app.post("/research/strategy-shortlist")'), 1)
+        self.assertIn("select_strategy_shortlist(data.regime, data.direction, data.candidates)", source)
+        self.assertIn('"trade_decision_allowed": False', selector)
+        self.assertIn("WAIT_NO_TRADE", selector)
+        self.assertEqual(schema.count("  /research/strategy-shortlist:"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
