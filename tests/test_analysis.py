@@ -13,6 +13,7 @@ from analysis import (
     classify_india_market_session,
     india_market_datetime,
     validate_candles,
+    validate_derivative_contract,
 )
 
 
@@ -235,6 +236,65 @@ class AnalysisTests(unittest.TestCase):
         self.assertFalse(result["valid"])
         self.assertIn("FUTURE_CANDLE", [item["code"] for item in result["errors"]])
 
+
+    def test_validate_nifty_option_contract_with_provider_sourced_metadata(self):
+        result = validate_derivative_contract({
+            "underlying": "NIFTY",
+            "product": "OPT",
+            "option_type": "CE",
+            "strike": 25000,
+            "expiry": "2027-01-28",
+            "exchange": "NSE",
+            "tradingsymbol": "EXAMPLE",
+            "instrument_token": "token-123",
+            "lot_size": 65,
+            "tick_size": 0.05,
+            "source": "groww",
+            "as_of": "2026-12-11T10:00:00+05:30",
+        })
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["normalized"]["underlying"], "NIFTY")
+        self.assertEqual(result["normalized"]["lot_size"], 65)
+        self.assertFalse(result["trade_decision_allowed"])
+
+    def test_validate_contract_rejects_missing_or_invalid_metadata(self):
+        result = validate_derivative_contract({
+            "underlying": "BANKNIFTY",
+            "product": "OPT",
+            "option_type": "CALL",
+            "strike": -1,
+            "expiry": "next Thursday",
+            "lot_size": 0,
+            "tick_size": 0,
+        })
+        codes = [item["code"] for item in result["errors"]]
+        self.assertIn("INVALID_OPTION_TYPE", codes)
+        self.assertIn("INVALID_STRIKE", codes)
+        self.assertIn("INVALID_EXPIRY", codes)
+        self.assertIn("INVALID_LOT_SIZE", codes)
+        self.assertIn("INVALID_TICK_SIZE", codes)
+        self.assertFalse(result["valid"])
+
+    def test_validate_futures_rejects_option_fields(self):
+        result = validate_derivative_contract({
+            "underlying": "SENSEX",
+            "product": "FUT",
+            "option_type": "PE",
+            "strike": 80000,
+        })
+        codes = [item["code"] for item in result["errors"]]
+        self.assertIn("FUTURES_OPTION_TYPE", codes)
+        self.assertIn("FUTURES_STRIKE", codes)
+
+    def test_session_levels_uses_indian_session_labels(self):
+        from app import session_levels
+        import asyncio
+        result = asyncio.run(session_levels(type("Payload", (), {"candles": [
+            type("CandleObj", (), {"time": "2026-12-11T03:45:00Z", "high": 101, "low": 99})(),
+            type("CandleObj", (), {"time": "2026-12-11T03:50:00Z", "high": 102, "low": 98})(),
+        ]})()))
+        self.assertIn("OPENING", result)
+        self.assertEqual(result["OPENING"]["high"], 102)
 
 if __name__ == "__main__":
     unittest.main()
