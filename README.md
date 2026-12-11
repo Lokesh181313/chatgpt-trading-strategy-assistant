@@ -152,3 +152,8 @@ The response reports selected parameters, training-window scores, each out-of-sa
 ### Out-of-sample evidence screening
 
 Walk-forward output now includes a 95% Wilson interval for the observed out-of-sample win rate, so a small sample is not presented as a precise probability. It also checks configurable minimum out-of-sample trade count and tested-fold count, positive expectancy, a minimum profit factor and a maximum drawdown threshold. Defaults are screening settings, not universal trading rules. A passing result is labelled only `ELIGIBLE_FOR_PAPER_TRADING_REVIEW`; it is not strategy approval. Because the current candles and transaction-cost assumptions are caller supplied and not provider verified, even a passing screen cannot establish a genuine tradable edge. No output authorizes live trading.
+
+
+### Heuristic market regime endpoint
+
+`POST /research/market-regime` classifies caller-supplied OHLC candles as `TREND_UP`, `TREND_DOWN`, `RANGE`, `HIGH_VOLATILITY`, or `UNCERTAIN`. It uses close-to-close directional efficiency and the latest candle range relative to the prior-window median. Insufficient data returns `UNCERTAIN`. This is deliberately a transparent heuristic, not a predictive model: it does not yet incorporate volume, market breadth, India VIX, event risk or multi-timeframe confirmation. It never authorizes trades, and thresholds need instrument/timeframe-specific out-of-sample calibration.
