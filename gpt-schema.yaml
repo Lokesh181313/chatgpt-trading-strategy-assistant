@@ -185,6 +185,24 @@ paths:
           description: Candle dataset with integrity and source status
         "422":
           description: Invalid dataset query
+  /research/backtest/compare:
+    post:
+      operationId: compareResearchBacktests
+      summary: Compare independent backtests with identical data and assumptions
+      description: >
+        Requires a SHA-256 fingerprint of the exact ordered candle dataset and
+        matching symbol, timeframe, dates, costs, quantity, point value and
+        initial capital. Produces descriptive rankings only; no strategy is
+        approved and no trade is authorized.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResearchComparisonRequest"
+      responses:
+        "200": {description: Descriptive strategy comparison}
+        "422": {description: Missing or mismatched dataset or assumptions}
   /research/backtest/moving-average-pullback:
     post:
       operationId: backtestMovingAveragePullback
@@ -874,6 +892,15 @@ components:
         range_efficiency_max: {type: number, minimum: 0, default: 0.25}
         trend_slope_atr_min: {type: number, minimum: 0, default: 0.35}
         range_slope_atr_max: {type: number, minimum: 0, default: 0.20}
+    ResearchComparisonRequest:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          minItems: 2
+          maxItems: 20
+          items: {type: object}
     MovingAverageBacktestRequest:
       type: object
       required: [candles]
