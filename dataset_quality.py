@@ -88,7 +88,7 @@ def inspect_candle_dataset(candles, timeframe, expected_timestamps=None):
     ordered_times = [stamp for stamp in normalized_times if stamp is not None]
     out_of_order_count = sum(
         1 for previous, current in zip(ordered_times, ordered_times[1:])
-        if current <= previous
+        if current < previous
     )
 
     missing = None
