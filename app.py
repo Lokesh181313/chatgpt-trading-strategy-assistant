@@ -2,7 +2,6 @@
 import base64
 import os
 import threading
-import time
 from collections import defaultdict
 from datetime import datetime
 from typing import List, Literal, Optional
@@ -38,7 +37,6 @@ from ctrader_client import (
     get_pending_orders,
     get_symbol_status,
     init_client,
-    place_order,
     symbol_name_to_id,
     wait_for_deferred,
     wait_for_symbols,
@@ -105,16 +103,6 @@ class JournalEntry(BaseModel):
     news_events: str = ""
     chart_url: str = ""
     status: Optional[str] = "Pending"
-
-
-class PlaceOrderRequest(BaseModel):
-    symbol: str
-    order_type: Literal["MARKET", "LIMIT", "STOP"]
-    direction: Literal["BUY", "SELL"]
-    volume: float
-    entry_price: Optional[float] = None
-    stop_loss: Optional[float] = None
-    take_profit: Optional[float] = None
 
 
 class LTFEntry(BaseModel):
@@ -206,32 +194,6 @@ def require_symbols_loaded(timeout: int = 10) -> None:
         wait_for_symbols(timeout)
     except CTraderUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-
-def volume_to_units(volume: float) -> int:
-    if volume <= 0:
-        raise HTTPException(status_code=400, detail="Volume must be greater than 0.")
-
-    # The documented request contract uses lots (for example 1.0), but keep
-    # compatibility for callers already sending native units as a large integer.
-    if volume >= 1000 and float(volume).is_integer():
-        return int(volume)
-
-    return int(round(volume * VOLUME_UNITS_PER_LOT))
-
-
-def validate_order_request(order: PlaceOrderRequest) -> None:
-    if order.order_type in {"LIMIT", "STOP"} and order.entry_price is None:
-        raise HTTPException(
-            status_code=400,
-            detail=f"{order.order_type} orders require entry_price.",
-        )
-
-    if order.order_type == "MARKET" and order.entry_price is not None:
-        raise HTTPException(
-            status_code=400,
-            detail="MARKET orders must not include entry_price.",
-        )
 
 
 def build_chart_highlights(
@@ -397,51 +359,6 @@ async def open_positions():
         raise HTTPException(status_code=503, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
-
-
-@app.post("/place-order")
-def place_order_main(order: PlaceOrderRequest):
-    try:
-        validate_order_request(order)
-
-        require_symbols_loaded()
-
-        symbol_key = order.symbol.upper()
-        if symbol_key not in symbol_name_to_id:
-            raise HTTPException(status_code=404, detail=f"Symbol '{order.symbol}' not found.")
-
-        symbol_id = symbol_name_to_id[symbol_key]
-        print(f"[ORDER DEBUG] Sending order: {order=}, {symbol_id=}")
-
-        deferred = place_order(
-            client=client,
-            account_id=ACCOUNT_ID,
-            symbol_id=symbol_id,
-            order_type=order.order_type,
-            side=order.direction,
-            volume=volume_to_units(order.volume),
-            price=order.entry_price if order.order_type != "MARKET" else None,
-            stop_loss=order.stop_loss,
-            take_profit=order.take_profit,
-        )
-
-        result = wait_for_deferred(deferred, timeout=12)
-        if isinstance(result, str):
-            result = {"message": result}
-        elif not isinstance(result, dict):
-            result = {"result": str(result)}
-
-        return {"status": "success", "order_id": int(time.time()), "details": result}
-    except HTTPException:
-        raise
-    except Exception as e:
-        print(f"[ERROR] Failed placing order: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.post("/placeOrder")
-def place_order_alias(order: PlaceOrderRequest):
-    return place_order_main(order)
 
 
 @app.get("/pending-orders")
