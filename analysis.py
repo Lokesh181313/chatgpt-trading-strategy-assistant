@@ -58,8 +58,11 @@ def tag_sessions_local(candles):
 
 
 TIMEFRAME_MAX_AGE_MINUTES = {
+    "M1": 3,
     "M5": 10,
+    "M10": 20,
     "M15": 30,
+    "M30": 60,
     "H1": 120,
     "H4": 360,
     "D1": 2160,
