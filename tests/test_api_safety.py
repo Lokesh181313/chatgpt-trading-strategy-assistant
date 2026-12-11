@@ -39,10 +39,12 @@ class ApiSafetyTests(unittest.TestCase):
 
     def test_market_data_is_explicitly_unconfigured_and_read_only(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
-        self.assertIn('"configured": False', source)
-        self.assertIn('"connected": False', source)
-        self.assertIn('"mode": "read_only"', source)
+        client_source = (ROOT / "groww_client.py").read_text(encoding="utf-8")
+        self.assertIn('"connected": False', client_source)
+        self.assertIn('"market_data_available": False', client_source)
+        self.assertIn('"mode": "read_only"', client_source)
         self.assertIn('"order_execution_enabled": False', source)
+        self.assertIn('GROWW_ACCESS_TOKEN', client_source)
 
 
 if __name__ == "__main__":
