@@ -1,4 +1,4 @@
-import pytest
+import unittest
 
 from risk_engine import preview_long_trade
 
@@ -18,49 +18,40 @@ BASE = {
 }
 
 
-def test_sizes_whole_lots_and_includes_costs():
-    result = preview_long_trade(BASE)
-    assert result["status"] == "PREVIEW_READY"
-    assert result["position"] == {"lots": 2, "quantity_units": 20, "lot_size": 10}
-    assert result["estimated_max_loss_rupees"] == 140.0
-    assert result["trade_decision_allowed"] is False
+class RiskPreviewTests(unittest.TestCase):
+    def test_sizes_whole_lots_and_includes_costs(self):
+        result = preview_long_trade(BASE)
+        self.assertEqual(result["status"], "PREVIEW_READY")
+        self.assertEqual(result["position"], {"lots": 2, "quantity_units": 20, "lot_size": 10})
+        self.assertEqual(result["estimated_max_loss_rupees"], 140.0)
+        self.assertFalse(result["trade_decision_allowed"])
+
+    def test_insufficient_budget_blocks_quantity(self):
+        result = preview_long_trade({**BASE, "risk_budget_rupees": 69})
+        self.assertEqual(result["status"], "BLOCKED")
+        self.assertEqual(result["position"]["quantity_units"], 0)
+
+    def test_invalid_or_unverified_inputs_block(self):
+        changes = [
+            {"data_freshness": "UNVERIFIED"}, {"contract_verified": False},
+            {"lot_size": None}, {"estimated_round_trip_cost_per_lot": None},
+            {"entry_price": float("nan")}, {"entry_price": float("inf")},
+            {"entry_price": 0}, {"stop_loss": 100}, {"target1": 100},
+            {"target2": 109}, {"tick_size": 0}, {"entry_price": 100.03},
+            {"direction": "SHORT"}, {"estimated_round_trip_cost_per_lot": -1},
+        ]
+        for change in changes:
+            with self.subTest(change=change):
+                result = preview_long_trade({**BASE, **change})
+                self.assertEqual(result["status"], "BLOCKED")
+                self.assertEqual(result["position"]["quantity_units"], 0)
+                self.assertFalse(result["trade_decision_allowed"])
+
+    def test_second_target_net_reward_is_reported(self):
+        result = preview_long_trade(BASE)
+        self.assertEqual(result["targets"]["target2"]["estimated_net_reward_rupees"], 360.0)
+        self.assertEqual(result["targets"]["target2"]["net_reward_to_risk"], 2.5714)
 
 
-def test_insufficient_budget_blocks_quantity():
-    data = {**BASE, "risk_budget_rupees": 69}
-    result = preview_long_trade(data)
-    assert result["status"] == "BLOCKED"
-    assert result["position"]["quantity_units"] == 0
-
-
-@pytest.mark.parametrize("change", [
-    {"data_freshness": "UNVERIFIED"},
-    {"contract_verified": False},
-    {"lot_size": None},
-    {"estimated_round_trip_cost_per_lot": None},
-    {"entry_price": float("nan")},
-    {"entry_price": float("inf")},
-    {"entry_price": 0},
-    {"stop_loss": 100},
-    {"target1": 100},
-    {"target2": 109},
-    {"tick_size": 0},
-    {"entry_price": 100.03},
-    {"direction": "SHORT"},
-])
-def test_invalid_or_unverified_inputs_block(change):
-    result = preview_long_trade({**BASE, **change})
-    assert result["status"] == "BLOCKED"
-    assert result["position"]["quantity_units"] == 0
-    assert result["trade_decision_allowed"] is False
-
-
-def test_negative_costs_block():
-    result = preview_long_trade({**BASE, "estimated_round_trip_cost_per_lot": -1})
-    assert result["status"] == "BLOCKED"
-
-
-def test_second_target_net_reward_is_reported():
-    result = preview_long_trade(BASE)
-    assert result["targets"]["target2"]["estimated_net_reward_rupees"] == 360.0
-    assert result["targets"]["target2"]["net_reward_to_risk"] == 2.5714
+if __name__ == "__main__":
+    unittest.main()
