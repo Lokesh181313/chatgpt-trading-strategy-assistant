@@ -206,7 +206,7 @@ A displayed confluence score is a rule score, not a probability. Never convert i
 
 ### Market data
 - Prefer official broker/exchange-authorized APIs and current documented endpoints.
-- Upstox is the initial candidate data adapter, subject to written confirmation that the intended private ChatGPT/cloud integration and data handling comply with its terms.
+- Groww is the selected read-only data adapter, subject to confirmation that the intended private integration, hosting model and data handling comply with its current terms.
 - No scraping, bypassing access controls, or redistributing market data.
 - Separate market-data provider from strategy engine so another permitted provider can be added later.
 - Handle OAuth securely; tokens stored only in server-side secrets, never in source code, logs, prompts or client UI.
