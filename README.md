@@ -140,3 +140,10 @@ The authenticated `POST /research/datasets/candles` endpoint stores normalized O
 The authenticated `POST /research/datasets/candles/read` endpoint reads a bounded chronological range, verifies each stored candle hash and returns a dataset manifest hash. Provider timestamps are explicitly marked unverified unless the caller asserts verification; local retrieval time is not treated as exchange time. These endpoints are research storage only and never authorize trading.
 
 The current SQLite implementation is suitable for development/testing, not yet production deployment. Hosted storage persistence, encrypted backups, retention, database migrations, multi-user isolation and operational recovery must be designed before deployment. The app has not yet ingested or verified any real Groww dataset.
+
+
+### Chronological walk-forward backtesting
+
+The research-only `POST /research/backtest/donchian/walk-forward` endpoint evaluates a rolling chronological process. For each fold, candidate Donchian lookback values are scored on the training window only; the selected value is then tested on the following untouched window. No random shuffle is used. Test simulation starts flat at the test boundary while using the preceding training candles only as indicator warm-up. Folds with too few training trades are skipped instead of forcing a parameter choice.
+
+The response reports selected parameters, training-window scores, each out-of-sample fold's trades and metrics, and aggregate out-of-sample metrics. This remains a simple long-only underlying/futures point-value baseline using caller-supplied data and costs. It is not an options backtest, does not establish future profitability, and never authorizes trading. Overlapping test folds are possible if `step_size` is smaller than `test_size`; avoid treating overlapping folds as independent observations.
