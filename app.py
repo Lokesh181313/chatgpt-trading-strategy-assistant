@@ -246,7 +246,7 @@ async def analyze_candles(payload: MultiTimeframeCandles):
         "News": None,
         "limitations": [
             "Candles are supplied by the caller; no live market feed is connected.",
-            "The inherited session buckets are prototype UTC buckets, not an NSE session calendar.",
+            "Session labels use India Standard Time clock buckets; they do not confirm exchange holidays or special sessions.",
             "SMC rules originated in a forex prototype and have not been validated for Indian index derivatives.",
             "No option-chain, contract, lot-size, spread, cost or slippage validation is performed.",
         ],
