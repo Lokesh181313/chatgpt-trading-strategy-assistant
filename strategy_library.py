@@ -103,7 +103,7 @@ PLAYBOOKS = [
         "exit_rules": [
             "Use the range midpoint as a pre-registered first objective.",
             "Use the opposite range boundary only as a separately tested second objective.",
-            "Place the stop beyond the range invalidation level; cancel if the range breaks."
+            "Use a pre-registered close-based percentage stop; separately cancel if the range breaks."
         ],
         "invalid_when": [
             "Regime changes to TRENDING, UNCERTAIN or HIGH_VOLATILITY.",
