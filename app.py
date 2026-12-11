@@ -28,6 +28,7 @@ from analysis import (
     tag_sessions_local,
 )
 from charts import generate_smc_chart
+from groww_client import GrowwAPIError, GrowwClient
 from ctrader_client import (
     ACCOUNT_ID,
     CTraderUnavailableError,
@@ -127,6 +128,20 @@ class LTFEntry(BaseModel):
 
 class AnalyzeRequest(BaseModel):
     symbol: str
+
+
+class GrowwLTPRequest(BaseModel):
+    exchange_symbols: List[str] = Field(min_length=1, max_length=50)
+    segment: Literal["CASH", "FNO"] = "CASH"
+
+
+class GrowwHistoricalCandlesRequest(BaseModel):
+    exchange: Literal["NSE", "BSE"]
+    segment: Literal["CASH", "FNO"]
+    groww_symbol: str
+    start_time: str
+    end_time: str
+    candle_interval: str
 
 
 class MTFZones(BaseModel):
@@ -303,6 +318,51 @@ def root_head():
 @app.get("/health")
 def health():
     return service_status()
+
+
+@app.post("/groww/ltp")
+def groww_ltp(req: GrowwLTPRequest):
+    """Read-only Groww last-traded-price lookup; never places orders."""
+    try:
+        return {"status": "success", "ltp": GrowwClient().get_ltp(
+            req.exchange_symbols, segment=req.segment
+        )}
+    except GrowwAPIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/groww/ohlc")
+def groww_ohlc(req: GrowwLTPRequest):
+    """Read-only current-session OHLC snapshot from Groww."""
+    try:
+        return {"status": "success", "ohlc": GrowwClient().get_ohlc(
+            req.exchange_symbols, segment=req.segment
+        )}
+    except GrowwAPIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/groww/historical-candles")
+def groww_historical_candles(req: GrowwHistoricalCandlesRequest):
+    """Read-only interval candle history from Groww."""
+    try:
+        payload = GrowwClient().get_historical_candles(
+            exchange=req.exchange,
+            segment=req.segment,
+            groww_symbol=req.groww_symbol,
+            start_time=req.start_time,
+            end_time=req.end_time,
+            candle_interval=req.candle_interval,
+        )
+        return {"status": "success", "data": payload}
+    except GrowwAPIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/journal-entry")
