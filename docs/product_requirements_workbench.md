@@ -711,3 +711,8 @@ No strategy is promoted because it comes from a famous name, a compelling story,
 ### 19.6 Knowledge-to-decision traceability
 
 When the app recommends or rejects a setup, it may identify the relevant playbook and research note. It must show the actual rule and current market evidence, not simply cite a famous trader's name as justification. A book or article cannot override live data-quality gates, user risk limits or a NO TRADE condition.
+
+
+## 20. Derivative contract metadata validation
+
+Before any options/futures decision workflow, normalize the underlying (NIFTY, BANKNIFTY, SENSEX), product (FUT/OPT), option right (CE/PE), strike (options only), expiry, exchange, trading symbol, provider instrument token, lot size, tick size, source and metadata timestamp. Never hardcode or infer lot sizes, strike intervals, expiry weekdays or active contracts. Obtain them from a current, permitted and verified instrument master. Reject incomplete or internally inconsistent metadata. A structurally valid record is not proof that a contract is active, liquid, tradable or suitable; quote freshness, market status, spreads, depth and exchange rules require separate checks. The contract-validation endpoint is metadata-only and cannot authorize a trade.
