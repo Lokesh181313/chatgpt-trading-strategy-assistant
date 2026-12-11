@@ -211,6 +211,8 @@ def run_donchian_walk_forward(candles, lookback_candidates=(5, 10, 20),
         raise ValueError("train_size must be greater than the largest lookback candidate.")
     if test_size < 2:
         raise ValueError("test_size must be at least 2.")
+    if step_size < test_size:
+        raise ValueError("step_size must be at least test_size to prevent overlapping out-of-sample folds.")
     capital = _finite_number(initial_capital, "initial_capital", 0, False)
     folds, all_test_trades = [], []
     start = 0
@@ -287,7 +289,7 @@ def run_donchian_walk_forward(candles, lookback_candidates=(5, 10, 20),
         "trade_decision_allowed": False,
         "limitations": [
             "Lookback selection uses only each fold's training window; no random shuffle is used.",
-            "Test folds are sequential and may be adjacent or overlap only if caller sets step_size below test_size.",
+            "Test folds are sequential and non-overlapping; step_size must be at least test_size.",
             "The strategy is a simple long-only underlying/futures point-value baseline, not an options model.",
             "This is research evidence only; it does not establish future profitability or authorize trades.",
             "Transaction costs and slippage are caller-supplied estimates.",
