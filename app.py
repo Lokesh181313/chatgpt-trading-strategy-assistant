@@ -29,7 +29,7 @@ from analysis import (
     validate_derivative_contract,
 )
 from charts import generate_smc_chart
-from groww_instruments import parse_groww_instrument_csv
+from groww_instruments import parse_groww_instrument_csv, select_groww_contract
 from groww_client import GrowwApiError, get_groww_client
 from groww_data import normalize_groww_historical_payload
 from groww_options import normalize_groww_option_chain
@@ -72,6 +72,14 @@ class DerivativeContractRequest(BaseModel):
 class GrowwInstrumentCsvRequest(BaseModel):
     csv_text: str = Field(min_length=1)
     as_of: str
+
+
+class GrowwContractSelectionRequest(GrowwInstrumentCsvRequest):
+    underlying: str
+    product: str
+    expiry: str
+    strike: Optional[float] = None
+    option_type: Optional[str] = None
 
 
 class GrowwLtpRequest(BaseModel):
@@ -254,6 +262,14 @@ async def validate_contract(data: DerivativeContractRequest):
 @app.post("/instruments/parse-groww-csv")
 async def parse_groww_instruments(data: GrowwInstrumentCsvRequest):
     return parse_groww_instrument_csv(data.csv_text, data.as_of)
+
+
+@app.post("/instruments/select-groww-contract")
+async def select_groww_derivative_contract(data: GrowwContractSelectionRequest):
+    return select_groww_contract(
+        data.csv_text, data.as_of, data.underlying, data.product,
+        data.expiry, data.strike, data.option_type
+    )
 
 
 @app.post("/session-levels")
