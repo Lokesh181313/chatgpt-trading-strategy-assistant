@@ -37,6 +37,14 @@ class ApiSafetyTests(unittest.TestCase):
         for route in forbidden_routes:
             self.assertNotIn(route, source)
 
+    def test_risk_preview_is_read_only_and_never_authorizes_trading(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        engine = (ROOT / "risk_engine.py").read_text(encoding="utf-8")
+        self.assertIn('@app.post("/risk/preview")', source)
+        self.assertIn("preview_long_trade(data.dict())", source)
+        self.assertIn('"trade_decision_allowed": False', engine)
+        self.assertNotIn('@app.post("/place-order")', source)
+
     def test_market_data_is_explicitly_unconfigured_and_read_only(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
         client_source = (ROOT / "groww_client.py").read_text(encoding="utf-8")
