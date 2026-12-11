@@ -253,6 +253,9 @@ CTRADER_HOST_TYPE=demo
 CTRADER_ACCESS_TOKEN=your_ctrader_access_token
 CTRADER_ACCOUNT_ID=your_ctrader_account_id
 
+# Groww read-only market data
+GROWW_ACCESS_TOKEN=your_groww_access_token
+
 NGROK_TOKEN=your_ngrok_auth_token
 ```
 
@@ -376,3 +379,8 @@ The script uses only Python standard library modules, so it does not require ext
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
+
+
+## Groww Integration (Read-Only)
+
+The `groww-manual-trading-dev` branch adds a separate Groww market-data client. Configure `GROWW_ACCESS_TOKEN` to enable the `/groww/ltp`, `/groww/ohlc`, and `/groww/historical-candles` endpoints. These endpoints only read market data; no Groww order placement, modification, or cancellation code is included. Groww API access and subscription requirements apply. Test with market data first and never commit real access tokens.
