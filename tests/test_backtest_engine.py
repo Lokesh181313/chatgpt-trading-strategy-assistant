@@ -1,6 +1,7 @@
 import unittest
 
 from backtest_engine import chronological_split, run_donchian_backtest, run_donchian_walk_forward
+from analysis import classify_market_regime
 
 
 def sample_candles():
@@ -108,6 +109,37 @@ class BacktestEngineTests(unittest.TestCase):
                 lookback_candidates=[5], train_size=5)
         with self.assertRaisesRegex(ValueError, "lookback"):
             run_donchian_walk_forward(sample_candles(), lookback_candidates=[1])
+
+
+    def test_regime_classifier_detects_clear_directional_trend(self):
+        from datetime import datetime, timedelta
+        start = datetime.fromisoformat("2026-01-01T09:00:00+05:30")
+        candles = []
+        for i in range(25):
+            close = 100 + i * 2
+            candles.append({"time": (start + timedelta(minutes=i)).isoformat(),
+                            "high": close + 0.5, "low": close - 0.5, "close": close})
+        result = classify_market_regime(candles, window=20)
+        self.assertEqual(result["regime"], "TRENDING")
+        self.assertEqual(result["direction"], "BULLISH")
+        self.assertFalse(result["trade_decision_allowed"])
+
+    def test_regime_classifier_returns_uncertain_for_mixed_path(self):
+        from datetime import datetime, timedelta
+        start = datetime.fromisoformat("2026-01-01T09:00:00+05:30")
+        closes = [100, 102, 99, 103, 100, 104, 101, 105, 102, 106, 103,
+                  107, 104, 108, 105, 109, 106, 110, 107, 111, 108]
+        candles = [{"time": (start + timedelta(minutes=i)).isoformat(),
+                    "high": c + 1, "low": c - 1, "close": c} for i, c in enumerate(closes)]
+        result = classify_market_regime(candles, window=20)
+        self.assertEqual(result["regime"], "UNCERTAIN")
+
+    def test_regime_classifier_rejects_bad_timestamps_and_window(self):
+        candles = [{"time": "2026-01-01T09:00:00+05:30", "high": 101, "low": 99, "close": 100}] * 6
+        with self.assertRaisesRegex(ValueError, "strictly increasing"):
+            classify_market_regime(candles, window=5)
+        with self.assertRaisesRegex(ValueError, "window"):
+            classify_market_regime(candles, window=4)
 
 
 if __name__ == "__main__":
