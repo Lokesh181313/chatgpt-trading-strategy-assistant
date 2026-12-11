@@ -185,6 +185,25 @@ paths:
           description: Candle dataset with integrity and source status
         "422":
           description: Invalid dataset query
+  /research/backtest/donchian/walk-forward:
+    post:
+      operationId: runDonchianWalkForward
+      summary: Run chronological walk-forward evaluation of Donchian baseline
+      description: >
+        Selects lookback parameters using only each chronological training
+        window, then evaluates on the following untouched test window. No
+        random shuffle. Research only; no trading authorization.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WalkForwardBacktestRequest"
+      responses:
+        "200":
+          description: Fold-by-fold training selections and out-of-sample metrics
+        "422":
+          description: Invalid candles or window configuration
   /research/backtest/donchian:
     post:
       operationId: runDonchianResearchBacktest
@@ -744,6 +763,30 @@ components:
         timeframe: {type: string, enum: [M1, M5, M10, M15, M30, H1, H4, D1]}
         start_time: {type: string, format: date-time}
         end_time: {type: string, format: date-time}
+    WalkForwardBacktestRequest:
+      type: object
+      required: [candles]
+      properties:
+        candles:
+          type: array
+          minItems: 3
+          maxItems: 20000
+          items: {type: object}
+        lookback_candidates:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: {type: integer, minimum: 2}
+          default: [5, 10, 20]
+        train_size: {type: integer, minimum: 1, default: 100}
+        test_size: {type: integer, minimum: 2, default: 30}
+        step_size: {type: integer, minimum: 1, default: 30}
+        min_training_trades: {type: integer, minimum: 1, default: 3}
+        quantity: {type: integer, minimum: 1, default: 1}
+        point_value: {type: number, exclusiveMinimum: 0, default: 1}
+        fee_bps_per_side: {type: number, minimum: 0, default: 1}
+        slippage_bps_per_side: {type: number, minimum: 0, default: 1}
+        initial_capital: {type: number, exclusiveMinimum: 0, default: 100000}
     BacktestRequest:
       type: object
       required: [candles]
