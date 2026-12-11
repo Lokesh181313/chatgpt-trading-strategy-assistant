@@ -457,3 +457,91 @@ A ticket must be blocked or downgraded to WAIT / NO TRADE when:
 - The setup has contradictory evidence or fails its validated strategy rules.
 
 **Usability rule:** the user should be able to read the action, selected index/contract, entry, stop, targets, rupee risk and reward/risk ratio in one glance. All assumptions, evidence and calculations must be expandable below it.
+
+
+## 17. Continuous opportunity scanner, entry timing and daily trade discipline
+
+The application should continuously monitor the three supported indices during valid exchange sessions and identify high-quality opportunities. Continuous analysis does **not** mean continuous trading. The system must be comfortable waiting for hours and returning NO TRADE.
+
+### 17.1 Daily trade objective — a ceiling, never a quota
+
+- Configure a preferred daily activity range of 2–3 trades, with **3 as the default maximum**, subject to the user's risk settings.
+- This is not a target that the engine must fill. Never lower quality filters, invent signals or force another trade to reach the count.
+- Zero trades is a valid and sometimes best outcome. One valid trade is enough when only one setup qualifies.
+- Count only user-confirmed executed trades toward the daily count; separately track signals, skipped setups and cancelled ideas.
+- Stop presenting new entry candidates when the configured daily trade limit or daily loss limit is reached. Continue to show market context and risk status.
+- Allow the user to configure a lower limit, including 1 or 2 trades. Do not allow the application to override the user's limit.
+
+### 17.2 Continuous scanner and setup lifecycle
+
+Monitor NIFTY 50, BANK NIFTY and SENSEX, their eligible futures and long-option candidates using validated live data. Re-evaluate when a new completed candle, material quote update, volatility change, liquidity change or event-risk update arrives.
+
+Every setup must move through explicit states:
+1. **SCANNING** — looking for a rule-defined pattern; no trade suggestion.
+2. **DEVELOPING** — early evidence exists but confirmation is incomplete.
+3. **WATCH** — a potential setup is near its trigger; show the exact condition to watch.
+4. **READY FOR MANUAL REVIEW** — all strategy, data, liquidity and risk gates pass and the entry trigger is satisfied.
+5. **MISSED / DO NOT CHASE** — price has moved beyond the valid entry zone or the risk/reward has deteriorated.
+6. **INVALIDATED** — the structural or strategy invalidation condition occurred.
+7. **EXPIRED** — the setup's time window ended.
+8. **NO TRADE** — no eligible setup or a blocking risk/data condition exists.
+
+Record state transitions with timestamp, underlying price, contract quote, strategy version and the reason for the transition. Do not repeatedly notify the user about an unchanged setup.
+
+### 17.3 Entry-timing engine — wait for evidence, not prediction
+
+For each strategy, define measurable trigger rules before testing it. Depending on the strategy, confirmation may require:
+- A completed candle close beyond or back inside a documented level.
+- A retest and hold/rejection of the breakout or reclaimed level.
+- A confirmed BOS/CHOCH or liquidity sweep, not a still-forming candle.
+- VWAP reclaim/rejection or opening-range confirmation.
+- Volume/participation confirmation, only where reliable data exists.
+- Acceptable volatility, bid-ask spread, option liquidity and contract behaviour.
+- A valid stop location and positive net reward/risk after estimated costs.
+
+Show the user:
+- What has already happened.
+- What exact event/price must happen next.
+- Whether confirmation is based on a completed candle or live developing candle.
+- The valid entry zone and its expiry.
+- The maximum acceptable chase price.
+- Why the entry is considered timely and what evidence would cancel it.
+
+Never call an entry “perfect.” Describe it as a rule-qualified entry with uncertainty. Do not anticipate a trigger or use future candle information. If the price gaps through the entry, the stop distance expands, or the net reward/risk falls below the configured threshold, cancel the idea rather than chase.
+
+### 17.4 Explicit NO-TRADE checklist
+
+Return **NO TRADE** or **WAIT** when one or more blocking conditions apply:
+- Market is closed, in an unverified session, or in a special session not supported by the calendar.
+- Live feed is disconnected, stale, delayed beyond tolerance, incomplete or inconsistent.
+- No strategy setup has completed its required confirmation.
+- The price is between levels with no defined edge, or the market is choppy/whipsawing for the selected strategy.
+- Volatility is abnormally low for the setup or too high for the configured risk policy.
+- Spread is too wide, depth/liquidity is inadequate, or slippage estimate is unreliable.
+- Option premium, Greeks, expiry, lot size or instrument identity cannot be verified.
+- Entry has moved outside the allowed zone or the setup has expired.
+- Stop cannot be placed at a valid structural level within the user's risk budget.
+- Net reward/risk after costs is below the configured minimum.
+- Daily/weekly loss limit, maximum open risk, consecutive-loss cooldown or daily trade cap has been reached.
+- A scheduled high-impact event or expiry-related condition falls inside a configured restricted window.
+- Conflicting timeframes or evidence make the strategy's required conditions fail.
+- The strategy has not passed the required backtest, walk-forward and paper-trading validation for that instrument/regime.
+
+The UI must name the actual blocking reason(s), not just display a generic red warning. Distinguish hard blockers from caution flags. A caution flag cannot silently override a hard blocker.
+
+### 17.5 Session and time-of-day research
+
+- Analyse performance by time-of-day and market phase using historical data; do not assume a particular opening or closing period is always best.
+- Configure strategy-specific eligible time windows only after out-of-sample validation.
+- Include opening volatility, lunch-period liquidity changes, closing activity, expiry sessions and scheduled-event windows as research categories.
+- Display the next scheduled review/check time for a WATCH setup, but do not promise that a signal will appear.
+- Respect exchange holidays, special sessions and daylight/timezone handling; use Asia/Kolkata.
+
+### 17.6 Quality and outcome feedback loop
+
+- Log every eligible, rejected, missed and taken setup so the system can measure false positives and missed opportunities, not only winning trades.
+- Evaluate results by strategy, index, product, time window, volatility regime, expiry proximity and market condition.
+- Use realistic spreads, slippage, charges and missed-fill assumptions in replay and backtests.
+- Review whether 2–3 trades/day is supported by the evidence; reduce the cap or frequency if more trades degrade expectancy or increase drawdown.
+- Do not optimise for trade count, win rate alone or visually attractive historical entries. Prioritise net expectancy, drawdown, tail risk and rule adherence.
+- Do not claim that continuous scanning improves profitability until measured in out-of-sample and forward paper-trading results.
