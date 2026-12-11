@@ -152,6 +152,23 @@ paths:
       responses:
         "200":
           description: Validation results and any data-quality warnings
+  /instruments/reconcile-groww-option-chain:
+    post:
+      operationId: reconcileGrowwOptionChain
+      summary: Cross-check normalized Groww option-chain legs against instrument master
+      description: >
+        Compares trading symbols, underlying, expiry, strike and option type
+        against caller-supplied Groww instrument-master CSV metadata. Quote
+        freshness remains UNVERIFIED and this endpoint never authorizes a trade.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrowwOptionReconciliationRequest"
+      responses:
+        "200":
+          description: Contract metadata consistency results
   /instruments/select-groww-contract:
     post:
       operationId: selectGrowwDerivativeContract
@@ -267,6 +284,24 @@ paths:
           description: Journal integration is not configured
 components:
   schemas:
+    GrowwOptionReconciliationRequest:
+      type: object
+      required: [csv_text, as_of, normalized_chain, underlying, expiry]
+      properties:
+        csv_text:
+          type: string
+        as_of:
+          type: string
+          format: date-time
+        normalized_chain:
+          type: object
+          description: Output from the validated Groww option-chain normalizer.
+        underlying:
+          type: string
+          enum: [NIFTY, BANKNIFTY, SENSEX]
+        expiry:
+          type: string
+          format: date
     GrowwContractSelectionRequest:
       type: object
       required: [csv_text, as_of, underlying, product, expiry]
