@@ -35,6 +35,8 @@ class JournalStoreTests(unittest.TestCase):
                     add_journal_record(self.db_path, trade_id, {})
         with self.assertRaises(ValueError):
             add_journal_record(self.db_path, "trade-002", {"bad": float("nan")})
+        with self.assertRaisesRegex(ValueError, "not allowed"):
+            add_journal_record(self.db_path, "trade-003", {"broker": {"api_secret": "do-not-store"}})
         with self.assertRaises(ValueError):
             list_journal_records(self.db_path, 0)
 
