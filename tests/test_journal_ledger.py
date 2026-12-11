@@ -64,6 +64,15 @@ class JournalLedgerTests(unittest.TestCase):
         self.assertEqual(result["source_status"], "USER_REPORTED_UNVERIFIED")
         self.assertFalse(result["trade_decision_allowed"])
 
+    def test_open_trade_counts_toward_daily_trade_cap(self):
+        events = [{"event_id": "E1", "event_type": "OPENED", "payload": {
+            "trade_id": "T1", "occurred_at": "2026-12-11T09:30:00+05:30",
+            "symbol": "NIFTY", "product": "FUT", "side": "LONG",
+            "entry_price": 100, "stop_loss": 95, "quantity": 2}}]
+        result = build_portfolio_snapshot_from_events(events, "2026-12-11")
+        self.assertEqual(result["trades_taken_today"], 1)
+        self.assertEqual(result["current_open_risk_rupees"], 10.0)
+
     def test_invalid_event_history_blocks_snapshot(self):
         events = [{"event_id": "E1", "event_type": "CLOSED", "payload": {
             "trade_id": "missing", "occurred_at": "2026-12-11T10:00:00+05:30",
