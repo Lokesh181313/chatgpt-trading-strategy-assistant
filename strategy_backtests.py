@@ -26,11 +26,11 @@ def run_rsi_bollinger_mean_reversion(candles, rsi_period=14, band_period=20, ban
     All signals use completed candles. No options pricing or broker orders are modeled.
     """
     rows = validate_backtest_candles(candles)
-    for name, value in (("rsi_period", rsi_period), ("band_period", band_period), ("max_holding_bars", max_holding_bars), ("quantity", quantity)):
+    for name, value in (("rsi_period", rsi_period), ("band_period", band_period), ("max_holding_bars", max_holding_bars)):
         if isinstance(value, bool) or not isinstance(value, int) or value < 2:
             raise ValueError(f"{name} must be an integer of at least 2.")
-    if quantity < 1:
-        raise ValueError("quantity must be positive.")
+    if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
+        raise ValueError("quantity must be a positive integer.")
     band_std = _finite_number(band_std, "band_std", 0, False)
     oversold = _finite_number(oversold, "oversold", 0)
     overbought = _finite_number(overbought, "overbought", 0)
