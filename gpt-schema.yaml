@@ -317,6 +317,56 @@ paths:
       responses:
         "200":
           description: Risk preview or explicit BLOCKED result
+  /journal/records:
+    post:
+      operationId: createPersistentJournalRecord
+      summary: Append one authenticated journal record
+      description: Requires Authorization: Bearer token configured by the service operator. Client trade IDs are unique; records cannot be overwritten. Never include broker credentials or API secrets in payloads.
+      security:
+        - JournalBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client_trade_id, payload]
+              properties:
+                client_trade_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                payload:
+                  type: object
+      responses:
+        "200":
+          description: Record stored
+        "401":
+          description: Missing or invalid bearer token
+        "409":
+          description: Duplicate client trade ID
+        "503":
+          description: Secure journal storage is not configured
+    get:
+      operationId: listPersistentJournalRecords
+      summary: Read recent authenticated journal records
+      security:
+        - JournalBearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Recent journal records
+        "401":
+          description: Missing or invalid bearer token
+        "503":
+          description: Secure journal storage is not configured
   /journal/portfolio-snapshot:
     post:
       operationId: calculateJournalPortfolioSnapshot
@@ -368,6 +418,10 @@ paths:
         "503":
           description: Journal integration is not configured
 components:
+  securitySchemes:
+    JournalBearerAuth:
+      type: http
+      scheme: bearer
   schemas:
     GrowwOptionReconciliationRequest:
       type: object
