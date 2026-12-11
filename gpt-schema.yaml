@@ -185,6 +185,16 @@ paths:
           description: Candle dataset with integrity and source status
         "422":
           description: Invalid dataset query
+  /research/playbooks:
+    get:
+      operationId: listResearchPlaybooks
+      summary: List documented strategy research hypotheses and their sources
+      description: >
+        Returns testable playbook definitions, source references, failure
+        conditions and evidence status. Educational sources support concepts,
+        not exact rules or profitability. No entry is approved for live use.
+      responses:
+        "200": {description: Research playbooks and evidence limitations}
   /research/strategy-shortlist:
     post:
       operationId: createResearchStrategyShortlist
