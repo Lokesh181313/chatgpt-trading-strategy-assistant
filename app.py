@@ -42,6 +42,7 @@ from strategy_library import list_research_playbooks
 from strategy_backtests import run_rsi_bollinger_mean_reversion, run_moving_average_pullback
 from research_comparison import compare_backtest_results
 from candle_store import store_candles, read_candle_dataset
+from dataset_quality import inspect_candle_dataset
 from portfolio_risk import check_portfolio_limits
 from journal_ledger import build_portfolio_snapshot, build_portfolio_snapshot_from_events
 from journal_store import add_journal_record, list_journal_records
@@ -131,6 +132,12 @@ class GrowwHistoricalCandlesRequest(BaseModel):
 class MultiTimeframeCandles(BaseModel):
     index: str
     candles: Dict[str, List[Candle]]
+
+
+class DatasetQualityRequest(BaseModel):
+    timeframe: str
+    candles: List[Dict[str, Any]] = Field(min_length=1, max_length=20000)
+    expected_timestamps: Optional[List[str]] = Field(default=None, max_length=20000)
 
 
 class CandleStoreRequest(BaseModel):
@@ -705,6 +712,15 @@ async def donchian_walk_forward_backtest(data: WalkForwardBacktestRequest):
     """Tune Donchian lookback on chronological training folds and test later data only."""
     try:
         return run_donchian_walk_forward(**data.dict())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/research/datasets/validate")
+async def validate_research_dataset(data: DatasetQualityRequest):
+    """Run conservative quality diagnostics; missing bars require explicit expected timestamps."""
+    try:
+        return inspect_candle_dataset(data.candles, data.timeframe, data.expected_timestamps)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
