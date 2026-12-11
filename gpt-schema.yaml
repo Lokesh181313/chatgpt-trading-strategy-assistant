@@ -143,6 +143,28 @@ paths:
       responses:
         "200":
           description: Historical OHLCV and available open interest
+  /research/backtest/donchian:
+    post:
+      operationId: runDonchianResearchBacktest
+      summary: Run a research-only long-only Donchian baseline on supplied historical candles
+      description: >
+        Signals use completed candles and fills occur at the next candle open.
+        User-supplied fees and slippage are applied on each side. This is a
+        futures/underlying point-value model, not an options backtest. No orders
+        are sent and trade_decision_allowed is always false.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BacktestRequest"
+      responses:
+        "200":
+          description: Research metrics, fills, equity curve and limitations
+        "413":
+          description: More than 20,000 candles supplied
+        "422":
+          description: Invalid candle data or parameters
   /tag-sessions:
     post:
       operationId: tagSessions
@@ -647,6 +669,29 @@ components:
         candle_interval:
           type: string
           enum: [1minute, 5minute, 10minute, 15minute, 30minute, 60minute, day]
+    BacktestRequest:
+      type: object
+      required: [candles]
+      properties:
+        candles:
+          type: array
+          minItems: 3
+          maxItems: 20000
+          items:
+            type: object
+            required: [time, open, high, low, close]
+            properties:
+              time: {type: string, format: date-time}
+              open: {type: number, exclusiveMinimum: 0}
+              high: {type: number, exclusiveMinimum: 0}
+              low: {type: number, exclusiveMinimum: 0}
+              close: {type: number, exclusiveMinimum: 0}
+        lookback: {type: integer, minimum: 2, default: 20}
+        quantity: {type: integer, minimum: 1, default: 1}
+        point_value: {type: number, exclusiveMinimum: 0, default: 1}
+        fee_bps_per_side: {type: number, minimum: 0, default: 1}
+        slippage_bps_per_side: {type: number, minimum: 0, default: 1}
+        initial_capital: {type: number, exclusiveMinimum: 0, default: 100000}
     Candle:
       type: object
       required: [time, open, high, low, close, volume]
