@@ -60,6 +60,23 @@ paths:
       responses:
         "200":
           description: Quote data
+  /groww/market-data/historical-candles/validated:
+    post:
+      operationId: getValidatedGrowwHistoricalCandles
+      summary: Fetch and validate Groww historical candles
+      description: >
+        Read-only historical data. Normalizes Groww candle rows, checks OHLCV
+        structure and freshness against the supplied reference timestamp.
+        Validation does not prove exchange calendar status or tradability.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrowwValidatedHistoricalCandlesRequest"
+      responses:
+        "200":
+          description: Normalized candles with structural and freshness results
   /groww/market-data/option-chain:
     post:
       operationId: getGrowwOptionChain
@@ -242,6 +259,29 @@ components:
           enum: [CASH, FNO]
         trading_symbol:
           type: string
+    GrowwValidatedHistoricalCandlesRequest:
+      type: object
+      required: [exchange, segment, groww_symbol, start_time, end_time, candle_interval, as_of]
+      properties:
+        exchange:
+          type: string
+          enum: [NSE, BSE]
+        segment:
+          type: string
+          enum: [CASH, FNO]
+        groww_symbol:
+          type: string
+        start_time:
+          type: string
+        end_time:
+          type: string
+        candle_interval:
+          type: string
+          enum: [1minute, 5minute, 10minute, 15minute, 30minute, 60minute, day]
+        as_of:
+          type: string
+          format: date-time
+          description: Caller-supplied current reference time, including timezone.
     GrowwOptionChainRequest:
       type: object
       required: [exchange, underlying, expiry_date]
