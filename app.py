@@ -35,7 +35,7 @@ from groww_client import GrowwApiError, get_groww_client
 from groww_data import normalize_groww_historical_payload
 from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master, reconcile_option_chain_with_instruments
 from risk_engine import preview_long_trade
-from backtest_engine import run_donchian_backtest
+from backtest_engine import run_donchian_backtest, run_donchian_walk_forward
 from candle_store import store_candles, read_candle_dataset
 from portfolio_risk import check_portfolio_limits
 from journal_ledger import build_portfolio_snapshot, build_portfolio_snapshot_from_events
@@ -148,6 +148,20 @@ class CandleDatasetRequest(BaseModel):
 class BacktestRequest(BaseModel):
     candles: List[Dict[str, Any]]
     lookback: int = 20
+    quantity: int = 1
+    point_value: float = 1.0
+    fee_bps_per_side: float = 1.0
+    slippage_bps_per_side: float = 1.0
+    initial_capital: float = 100000.0
+
+
+class WalkForwardBacktestRequest(BaseModel):
+    candles: List[Dict[str, Any]] = Field(min_length=3, max_length=20000)
+    lookback_candidates: List[int] = Field(default_factory=lambda: [5, 10, 20], min_length=1, max_length=20)
+    train_size: int = 100
+    test_size: int = 30
+    step_size: int = 30
+    min_training_trades: int = 3
     quantity: int = 1
     point_value: float = 1.0
     fee_bps_per_side: float = 1.0
@@ -576,6 +590,15 @@ async def analyze_candles(payload: MultiTimeframeCandles):
             "independently. No broker execution is available."
         ),
     }
+
+
+@app.post("/research/backtest/donchian/walk-forward")
+async def donchian_walk_forward_backtest(data: WalkForwardBacktestRequest):
+    """Tune Donchian lookback on chronological training folds and test later data only."""
+    try:
+        return run_donchian_walk_forward(**data.dict())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/research/datasets/candles")
