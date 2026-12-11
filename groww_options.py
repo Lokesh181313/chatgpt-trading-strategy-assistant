@@ -88,3 +88,90 @@ def normalize_groww_option_chain(payload, captured_at=None):
         "trade_decision_allowed": False, "source": "groww",
         "note": "Display and research normalization only. Verify contract master, bid/ask spread, exchange timestamp and market status separately before any decision.",
     }
+
+def reconcile_option_chain_with_instrument_master(
+    normalized_chain: dict,
+    instrument_csv: str,
+    instrument_as_of: str,
+    underlying: str,
+    expiry: str,
+) -> dict:
+    """Cross-check chain symbols/strikes against a supplied Groww master snapshot.
+
+    The master timestamp is caller-supplied and not authenticated. This is a
+    consistency check only; quote freshness and tradability remain unverified.
+    """
+    from datetime import date
+    from groww_instruments import parse_groww_instrument_csv
+
+    errors = []
+    if not isinstance(normalized_chain, dict) or not normalized_chain.get("valid"):
+        errors.append({"code": "INVALID_OPTION_CHAIN", "message": "A structurally valid normalized option chain is required."})
+    parsed = parse_groww_instrument_csv(instrument_csv, instrument_as_of)
+    if not parsed["valid"]:
+        errors.append({"code": "INVALID_INSTRUMENT_MASTER", "details": parsed["errors"]})
+    try:
+        selected_underlying = str(underlying).strip().upper()
+        selected_expiry = date.fromisoformat(str(expiry)).isoformat()
+        if selected_underlying not in {"NIFTY", "BANKNIFTY", "SENSEX"}:
+            raise ValueError()
+    except (TypeError, ValueError):
+        errors.append({"code": "INVALID_UNDERLYING_OR_EXPIRY"})
+        selected_underlying, selected_expiry = None, None
+
+    if errors:
+        return {
+            "valid": False, "errors": errors, "matched_contracts": [],
+            "trade_decision_allowed": False, "source": "groww",
+            "freshness": "UNVERIFIED",
+        }
+
+    master = {
+        (item["trading_symbol"], item["underlying"], item["expiry"],
+         item["strike"], item["option_type"]): item
+        for item in parsed["instruments"]
+        if item["product"] == "OPT"
+    }
+    matched = []
+    for strike_row in normalized_chain.get("strikes", []):
+        strike = strike_row["strike"]
+        for option_type in ("CE", "PE"):
+            leg = strike_row.get(option_type)
+            if not leg:
+                continue
+            key = (leg["trading_symbol"], selected_underlying,
+                   selected_expiry, strike, option_type)
+            instrument = master.get(key)
+            if instrument is None:
+                errors.append({
+                    "code": "CHAIN_MASTER_MISMATCH",
+                    "strike": strike, "option_type": option_type,
+                    "trading_symbol": leg["trading_symbol"],
+                    "message": "Option-chain symbol/strike/expiry does not exactly match the supplied instrument master.",
+                })
+                continue
+            matched.append({
+                "trading_symbol": instrument["trading_symbol"],
+                "exchange": instrument["exchange"],
+                "underlying": instrument["underlying"],
+                "expiry": instrument["expiry"],
+                "strike": instrument["strike"],
+                "option_type": instrument["option_type"],
+                "lot_size": instrument["lot_size"],
+                "tick_size": instrument["tick_size"],
+                "instrument_token": instrument["instrument_token"],
+                "buy_allowed": instrument["buy_allowed"],
+                "sell_allowed": instrument["sell_allowed"],
+            })
+    return {
+        "valid": not errors and bool(matched),
+        "errors": errors,
+        "matched_contracts": matched,
+        "matched_count": len(matched),
+        "instrument_master_as_of": parsed["as_of"],
+        "option_chain_quote_timestamp": normalized_chain.get("source_quote_timestamp"),
+        "freshness": "UNVERIFIED",
+        "trade_decision_allowed": False,
+        "note": "Metadata consistency only. The caller-supplied master timestamp is not authenticated and option quote freshness remains unverified.",
+        "source": "groww",
+    }
