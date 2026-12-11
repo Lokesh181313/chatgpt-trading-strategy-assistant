@@ -38,6 +38,7 @@ from groww_options import normalize_groww_option_chain, reconcile_option_chain_w
 from risk_engine import preview_long_trade
 from backtest_engine import run_donchian_backtest, run_donchian_walk_forward
 from strategy_selector import select_strategy_shortlist
+from strategy_library import list_research_playbooks
 from candle_store import store_candles, read_candle_dataset
 from portfolio_risk import check_portfolio_limits
 from journal_ledger import build_portfolio_snapshot, build_portfolio_snapshot_from_events
@@ -611,6 +612,12 @@ async def analyze_candles(payload: MultiTimeframeCandles):
             "independently. No broker execution is available."
         ),
     }
+
+
+@app.get("/research/playbooks")
+async def get_research_playbooks():
+    """List source-traceable research hypotheses; none are live approved."""
+    return list_research_playbooks()
 
 
 @app.post("/research/strategy-shortlist")
