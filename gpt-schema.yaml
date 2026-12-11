@@ -185,6 +185,23 @@ paths:
           description: Candle dataset with integrity and source status
         "422":
           description: Invalid dataset query
+  /research/strategy-shortlist:
+    post:
+      operationId: createResearchStrategyShortlist
+      summary: Filter supplied strategy playbooks by heuristic market regime
+      description: >
+        Research shortlist only. Uncertain and high-volatility regimes block
+        all candidates. Explicit triggers or range-boundary confirmation are
+        required for relevant families. Never authorizes trades.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StrategyShortlistRequest"
+      responses:
+        "200": {description: Eligible research playbooks and rejected candidates}
+        "422": {description: Invalid regime, direction or candidate data}
   /research/market-regime:
     post:
       operationId: classifyMarketRegime
@@ -811,6 +828,21 @@ components:
         range_efficiency_max: {type: number, minimum: 0, default: 0.25}
         trend_slope_atr_min: {type: number, minimum: 0, default: 0.35}
         range_slope_atr_max: {type: number, minimum: 0, default: 0.20}
+    StrategyShortlistRequest:
+      type: object
+      required: [regime]
+      properties:
+        regime:
+          type: string
+          enum: [TRENDING, RANGING, UNCERTAIN, HIGH_VOLATILITY]
+        direction:
+          type: string
+          enum: [BULLISH, BEARISH, NEUTRAL]
+          default: NEUTRAL
+        candidates:
+          type: array
+          maxItems: 100
+          items: {type: object}
     MarketRegimeRequest:
       type: object
       required: [candles]
