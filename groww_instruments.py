@@ -4,7 +4,10 @@ This module parses caller-supplied CSV content only. It does not download data,
 authenticate, place orders, or claim that a row is currently tradable.
 """
 import csv
+import hashlib
 import io
+import time
+from urllib.request import Request, urlopen
 from datetime import date, datetime
 from typing import Any
 
@@ -223,3 +226,75 @@ def select_groww_contract(
         "note": "Exact metadata match only. The supplied CSV timestamp is caller-provided and not authenticated. Verify current exchange status, quote timestamp, bid/ask spread, liquidity and permissions before considering any trade.",
         "source": "groww",
     }
+
+
+
+GROWW_INSTRUMENT_CSV_URL = "https://growwapi-assets.groww.in/instruments/instrument.csv"
+MAX_INSTRUMENT_CSV_BYTES = 30 * 1024 * 1024
+
+
+def download_groww_instrument_master(timeout: int = 10) -> dict:
+    """Download the official public Groww instrument CSV with strict bounds.
+
+    The retrieval timestamp is local UTC time, not an exchange-effective date.
+    No broker token is sent to the public asset host.
+    """
+    timeout = max(2, min(int(timeout), 15))
+    request = Request(
+        GROWW_INSTRUMENT_CSV_URL,
+        headers={"Accept": "text/csv", "User-Agent": "IndianIndexResearchWorkbench/1.0"},
+        method="GET",
+    )
+    started = time.monotonic()
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            if response.geturl() != GROWW_INSTRUMENT_CSV_URL:
+                return {
+                    "valid": False,
+                    "error": "Instrument CSV download redirected away from the documented Groww asset URL.",
+                    "trade_decision_allowed": False,
+                    "source": "groww",
+                }
+            raw = response.read(MAX_INSTRUMENT_CSV_BYTES + 1)
+    except Exception:
+        return {
+            "valid": False,
+            "error": "Could not retrieve the official Groww instrument CSV.",
+            "trade_decision_allowed": False,
+            "source": "groww",
+        }
+
+    if not raw or len(raw) > MAX_INSTRUMENT_CSV_BYTES:
+        return {
+            "valid": False,
+            "error": "Groww instrument CSV is empty or exceeds the download size limit.",
+            "trade_decision_allowed": False,
+            "source": "groww",
+        }
+    try:
+        csv_text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return {
+            "valid": False,
+            "error": "Groww instrument CSV is not valid UTF-8.",
+            "trade_decision_allowed": False,
+            "source": "groww",
+        }
+
+    fetched_at = datetime.now().astimezone().isoformat()
+    parsed = parse_groww_instrument_csv(csv_text, fetched_at)
+    parsed.update({
+        "downloaded": True,
+        "download_url": GROWW_INSTRUMENT_CSV_URL,
+        "retrieved_at": fetched_at,
+        "content_sha256": hashlib.sha256(raw).hexdigest(),
+        "download_duration_ms": round((time.monotonic() - started) * 1000, 2),
+        "effective_date_verified": False,
+        "trade_decision_allowed": False,
+        "note": (
+            "Downloaded from Groww's documented public instrument CSV URL. "
+            "retrieval time is not the exchange-effective date; verify the "
+            "instrument master, expiry, permissions and live quote before use."
+        ),
+    })
+    return parsed
