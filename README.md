@@ -54,3 +54,10 @@ The health endpoint is `/health`; provider status is `/market-data/status`. The 
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Groww read-only adapter foundation
+
+The server now contains an allowlisted Groww client for LTP, single-instrument quote, option chain and historical candles. It uses only HTTP GET requests to documented market-data endpoints; there are no order, portfolio, position, margin or account mutation methods. The access token is read from `GROWW_ACCESS_TOKEN` and must be configured through a deployment secret manager, never committed to Git. A configured token is not treated as proof of connectivity; only a successful market-data response can establish that. Groww tokens expire daily at 6:00 AM IST, and automatic renewal is not implemented.
+
+The API endpoints are under `/groww/market-data/`. They are not yet connected to a deployed service, and no live-data request has been authenticated or verified. Historical candles and option-chain results still require freshness, completeness, exchange-calendar and contract validation before use in research.
