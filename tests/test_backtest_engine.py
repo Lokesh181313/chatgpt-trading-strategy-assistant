@@ -131,7 +131,7 @@ class BacktestEngineTests(unittest.TestCase):
                   107, 104, 108, 105, 109, 106, 110, 107, 111, 108]
         candles = [{"time": (start + timedelta(minutes=i)).isoformat(),
                     "high": c + 1, "low": c - 1, "close": c} for i, c in enumerate(closes)]
-        result = classify_market_regime(candles, window=20)
+        result = classify_market_regime(candles, window=20, range_slope_atr_max=0.05)
         self.assertEqual(result["regime"], "UNCERTAIN")
 
     def test_regime_classifier_rejects_bad_timestamps_and_window(self):
