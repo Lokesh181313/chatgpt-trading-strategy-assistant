@@ -32,7 +32,7 @@ from charts import generate_smc_chart
 from groww_instruments import parse_groww_instrument_csv, select_groww_contract
 from groww_client import GrowwApiError, get_groww_client
 from groww_data import normalize_groww_historical_payload
-from groww_options import normalize_groww_option_chain
+from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master
 
 app = FastAPI(
     title="Indian Index Trading Research Assistant",
@@ -80,6 +80,12 @@ class GrowwContractSelectionRequest(GrowwInstrumentCsvRequest):
     expiry: str
     strike: Optional[float] = None
     option_type: Optional[str] = None
+
+
+class GrowwOptionReconciliationRequest(GrowwInstrumentCsvRequest):
+    normalized_chain: Dict[str, Any]
+    underlying: str
+    expiry: str
 
 
 class GrowwLtpRequest(BaseModel):
@@ -269,6 +275,14 @@ async def select_groww_derivative_contract(data: GrowwContractSelectionRequest):
     return select_groww_contract(
         data.csv_text, data.as_of, data.underlying, data.product,
         data.expiry, data.strike, data.option_type
+    )
+
+
+@app.post("/instruments/reconcile-groww-option-chain")
+async def reconcile_groww_option_chain(data: GrowwOptionReconciliationRequest):
+    return reconcile_option_chain_with_instrument_master(
+        data.normalized_chain, data.csv_text, data.as_of,
+        data.underlying, data.expiry
     )
 
 
