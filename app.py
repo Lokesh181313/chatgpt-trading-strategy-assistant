@@ -37,13 +37,11 @@ from groww_data import normalize_groww_historical_payload
 from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master, reconcile_option_chain_with_instruments
 from risk_engine import preview_long_trade
 from backtest_engine import run_donchian_backtest, run_donchian_walk_forward
-from market_regime import classify_market_regime
 from candle_store import store_candles, read_candle_dataset
 from portfolio_risk import check_portfolio_limits
 from journal_ledger import build_portfolio_snapshot, build_portfolio_snapshot_from_events
 from journal_store import add_journal_record, list_journal_records
 from journal_events import append_trade_event, list_trade_events, reconstruct_trades
-from regime_engine import classify_market_regime
 
 app = FastAPI(
     title="Indian Index Trading Research Assistant",
@@ -56,14 +54,6 @@ app = FastAPI(
 
 TIMEFRAMES = ("D1", "H4", "H1", "M15", "M5")
 INDICES = ("NIFTY", "BANKNIFTY", "SENSEX")
-
-
-class RegimeRequest(BaseModel):
-    candles: List[Dict[str, Any]] = Field(min_length=1, max_length=20000)
-    window: int = 20
-    min_efficiency_trend: float = 0.35
-    max_efficiency_range: float = 0.20
-    high_volatility_multiple: float = 2.0
 
 
 class Candle(BaseModel):
@@ -191,15 +181,6 @@ class WalkForwardBacktestRequest(BaseModel):
     fee_bps_per_side: float = 1.0
     slippage_bps_per_side: float = 1.0
     initial_capital: float = 100000.0
-
-
-class MarketRegimeRequest(BaseModel):
-    candles: List[Dict[str, Any]] = Field(min_length=1, max_length=5000)
-    window: int = 30
-    trend_efficiency_min: float = 0.55
-    range_efficiency_max: float = 0.25
-    min_trend_atr_multiple: float = 2.5
-    max_range_atr_multiple: float = 6.0
 
 
 class RiskPreviewRequest(BaseModel):
@@ -634,15 +615,6 @@ async def research_market_regime(data: MarketRegimeRequest):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@app.post("/research/market-regime")
-async def market_regime(data: MarketRegimeRequest):
-    """Classify supplied candles as trending, ranging or uncertain; research only."""
-    try:
-        return classify_market_regime(**data.dict())
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-
 @app.post("/research/backtest/donchian/walk-forward")
 async def donchian_walk_forward_backtest(data: WalkForwardBacktestRequest):
     """Tune Donchian lookback on chronological training folds and test later data only."""
@@ -886,11 +858,3 @@ if __name__ == "__main__":
     uvicorn.run("app:app", host="0.0.0.0", port=8000)
 
 
-
-@app.post("/research/market-regime")
-async def market_regime(data: RegimeRequest):
-    """Classify supplied candles using transparent heuristic regime labels."""
-    try:
-        return classify_market_regime(**data.dict())
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
