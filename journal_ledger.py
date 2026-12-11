@@ -107,3 +107,38 @@ def build_portfolio_snapshot(data):
             "errors": [str(exc)],
             "trade_decision_allowed": False,
         }
+
+
+def build_portfolio_snapshot_from_events(events, as_of_date):
+    """Derive portfolio guardrail inputs from reconstructed manual events."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from journal_events import reconstruct_trades
+
+    reconstructed = reconstruct_trades(events)
+    if reconstructed["errors"]:
+        return {"status": "BLOCKED", "errors": reconstructed["errors"],
+                "source_status": reconstructed["source_status"], "trade_decision_allowed": False}
+    closed_trades, open_positions = [], []
+    for trade in reconstructed["trades"]:
+        try:
+            base = {"side": trade["side"], "entry_price": trade["entry_price"],
+                    "quantity": trade["quantity"]}
+            if trade["status"] == "CLOSED":
+                closed_local = datetime.fromisoformat(trade["closed_at"]).astimezone(ZoneInfo("Asia/Kolkata"))
+                closed_trades.append({**base, "closed_date": closed_local.date().isoformat(),
+                    "exit_price": trade["exit_price"], "total_costs_rupees": trade["total_costs_rupees"]})
+            else:
+                open_positions.append({**base, "stop_loss": trade["stop_loss"],
+                    "estimated_exit_costs_rupees": trade.get("estimated_exit_costs_rupees", 0)})
+        except (KeyError, ValueError, TypeError) as exc:
+            return {"status": "BLOCKED", "errors": [f"Trade {trade.get('trade_id', 'unknown')}: invalid fields ({exc})."],
+                    "source_status": reconstructed["source_status"], "trade_decision_allowed": False}
+    result = build_portfolio_snapshot({"as_of_date": as_of_date,
+        "closed_trades": closed_trades, "open_positions": open_positions})
+    result["source_status"] = reconstructed["source_status"]
+    result["event_count"] = len(events)
+    result["trade_decision_allowed"] = False
+    result["note"] = ("Derived from user-reported events only. Broker positions, missing trades, actual fees "
+        "and estimated exit costs are not independently verified. This snapshot does not authorize trading.")
+    return result
