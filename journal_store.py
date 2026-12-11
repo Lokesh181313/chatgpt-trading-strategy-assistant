@@ -35,11 +35,25 @@ def initialize_journal(db_path):
         """)
 
 
+def _reject_secret_fields(value, path="payload"):
+    forbidden = ("token", "secret", "password", "api_key", "apikey", "authorization")
+    if isinstance(value, dict):
+        for key, child in value.items():
+            normalized = str(key).lower().replace("-", "_")
+            if any(term in normalized for term in forbidden):
+                raise ValueError(f"{path}.{key} is not allowed in journal records.")
+            _reject_secret_fields(child, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            _reject_secret_fields(child, f"{path}[{index}]")
+
+
 def add_journal_record(db_path, client_trade_id, payload):
     if not isinstance(client_trade_id, str) or not client_trade_id.strip() or len(client_trade_id) > 128:
         raise ValueError("client_trade_id must contain 1 to 128 non-whitespace characters.")
     if not isinstance(payload, dict):
         raise ValueError("payload must be an object.")
+    _reject_secret_fields(payload)
     serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
     created_at = datetime.now(timezone.utc).isoformat()
     initialize_journal(db_path)
