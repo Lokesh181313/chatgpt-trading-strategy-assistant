@@ -45,6 +45,14 @@ class ApiSafetyTests(unittest.TestCase):
         self.assertIn('"trade_decision_allowed": False', engine)
         self.assertNotIn('@app.post("/place-order")', source)
 
+    def test_portfolio_guardrails_are_preview_only(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        engine = (ROOT / "portfolio_risk.py").read_text(encoding="utf-8")
+        self.assertIn('@app.post("/risk/portfolio-check")', source)
+        self.assertIn("check_portfolio_limits(data.dict())", source)
+        self.assertIn('"trade_decision_allowed": False', engine)
+        self.assertIn("does not fetch or persist account/journal state", engine)
+
     def test_market_data_is_explicitly_unconfigured_and_read_only(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
         client_source = (ROOT / "groww_client.py").read_text(encoding="utf-8")
