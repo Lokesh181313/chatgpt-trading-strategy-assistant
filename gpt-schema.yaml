@@ -152,6 +152,19 @@ paths:
       responses:
         "200":
           description: Validation results and any data-quality warnings
+  /instruments/groww-master/refresh:
+    get:
+      operationId: refreshGrowwInstrumentMaster
+      summary: Download and validate the official public Groww instrument CSV
+      description: >
+        Downloads the fixed documented Groww CSV URL with bounded size and timeout.
+        Reports local retrieval time and content hash; retrieval time is not the
+        exchange-effective date. Read-only and never authorizes a trade.
+      responses:
+        "200":
+          description: Parsed supported index futures and options instrument metadata
+        "502":
+          description: Download or CSV validation failed
   /instruments/reconcile-groww-option-chain:
     post:
       operationId: reconcileGrowwOptionChain
