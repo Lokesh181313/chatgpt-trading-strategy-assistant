@@ -113,6 +113,15 @@ class ApiSafetyTests(unittest.TestCase):
         self.assertIn("UNVALIDATED_HYPOTHESIS", library)
         self.assertIn("all_live_approved", library)
 
+    def test_rsi_bollinger_backtest_endpoint_is_research_only(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        schema = (ROOT / "gpt-schema.yaml").read_text(encoding="utf-8")
+        engine = (ROOT / "strategy_backtests.py").read_text(encoding="utf-8")
+        self.assertEqual(source.count('@app.post("/research/backtest/rsi-bollinger")'), 1)
+        self.assertIn("run_rsi_bollinger_mean_reversion(**data.dict())", source)
+        self.assertIn('"trade_decision_allowed": False', engine)
+        self.assertEqual(schema.count("  /research/backtest/rsi-bollinger:"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
