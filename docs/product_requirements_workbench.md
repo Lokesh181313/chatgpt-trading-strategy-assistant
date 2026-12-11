@@ -630,3 +630,84 @@ Show facts, calculated metrics, assumptions and interpretation as separate field
 - Require independent review after material rule changes; never tune a strategy on the final holdout set.
 - Disable or downgrade a playbook when forward performance materially deteriorates or data quality changes.
 - Do not let the system rewrite its own live rules from a small number of recent wins/losses. Any proposed change must be researched, tested, versioned and approved before use.
+
+
+## 19. Trading knowledge library — books, practitioners and public research
+
+### 19.1 Purpose and source discipline
+
+Build an internal, searchable research library of trading methods, risk principles, psychology, market structure, execution and strategy evaluation. The library is for learning and hypothesis generation; it is not a source of unverified live signals.
+
+Use lawfully available material: public educational articles, exchange/market-education resources, public interviews, research papers, publisher-authorised excerpts, user-owned materials where permitted, and original notes/summaries. Do not scrape paywalled websites, bypass access controls, reproduce entire copyrighted books, or store unauthorised copies. For copyrighted books, record bibliographic metadata and create brief original summaries of ideas; link to legitimate sources. Respect licences and terms.
+
+Every research note must identify:
+- Author / practitioner and title or source.
+- Publisher or issuing organisation, publication date and URL/edition where available.
+- The exact principle or method described, in original concise wording.
+- Whether the claim is a documented method, an interview anecdote, a secondary-source interpretation or an application hypothesis.
+- Relevant market, asset class, timeframe and historical context.
+- What is unknown, disputed or not transferable to Indian index derivatives.
+- Proposed test specification, version and test status.
+- Citation / source reference and review date.
+
+Never state that a famous trader used a method unless a reliable source supports the attribution. Never imply that the method made them profitable solely because it appears in a book or interview.
+
+### 19.2 Initial research catalogue
+
+Use these works as a starting reading and research catalogue, not as an endorsement or guarantee:
+- Jack D. Schwager — *Market Wizards* and related interviews: extract process, risk control, preparation, adaptability and differences between trader approaches; separate anecdotes from testable rules.
+- Mark Douglas — *Trading in the Zone*: translate discipline, uncertainty, consistency and execution psychology into pre-trade checklists and journal questions, not market-direction signals.
+- Edwin Lefèvre — *Reminiscences of a Stock Operator*: study patience, trend participation, avoiding impulsive trades and the danger of acting on tips; treat historical narrative as context, not a mechanical system.
+- John J. Murphy — *Technical Analysis of the Financial Markets*: research trend, chart structure, support/resistance, volume, momentum and intermarket context.
+- Alexander Elder — *Trading for a Living*: research the interaction of market analysis, trading psychology and money management; validate each indicator/setup independently.
+- Van K. Tharp — *Trade Your Way to Financial Freedom*: research expectancy, position sizing, risk units and system design; do not copy any sample risk percentage without user-specific policy and testing.
+- Curtis Faith / Richard Dennis and the Turtle system literature: research systematic breakout rules, volatility-based sizing, pyramiding rules as historical material, and strict risk controls. Pyramiding must not be enabled in the initial product.
+- Michael Covel — *Trend Following*: research diversified trend-following principles, systematic entries/exits and the distribution of many small losses versus occasional large trends.
+- Perry J. Kaufman — *Trading Systems and Methods*: research systematic strategy families, parameter robustness and evaluation methods.
+- John F. Carter — *Mastering the Trade*: research intraday setup hypotheses and execution planning; validate each pattern on Indian index data.
+- Thomas N. Bulkowski — *Encyclopedia of Chart Patterns*: use pattern definitions as hypotheses and independently test occurrence, failure rate and conditional outcomes.
+- Richard Wyckoff's published work and later educational interpretations: research accumulation/distribution, cause/effect, effort versus result and price-volume behaviour; label interpretation differences and avoid claiming access to hidden institutional intent.
+
+This catalogue is expandable. New books, interviews and studies enter the library only with source metadata, provenance and a clear separation between source claim and our interpretation.
+
+### 19.3 Strategy families to extract and test
+
+The research engine should classify methods into reusable families, including:
+- Trend following: moving-average trend filters, channel breakouts, volatility breakouts, pullback continuation and trailing exits.
+- Momentum: relative strength, rate-of-change and momentum confirmation.
+- Breakout: range, opening-range, volatility contraction/expansion, breakout retest and failed breakout.
+- Mean reversion: range extremes, deviation from VWAP/mean and overextension; enabled only in a validated range regime.
+- Market structure / price action: support-resistance, swing structure, BOS/CHOCH, trendlines, chart patterns and retests.
+- Volume and participation: price-volume confirmation, relative volume, breadth and open-interest context where reliable and meaningful.
+- Options-specific research: long-premium directional setups, delta/theta/IV sensitivity, volatility expansion/contraction, expiry effects, spread/liquidity and scenario analysis. Do not infer option profitability from an underlying-only signal.
+- Risk and portfolio methods: fixed-fractional sizing, volatility-based sizing, risk units, drawdown limits, correlation/exposure controls and trade-frequency discipline.
+- Psychology and process: pre-commitment, rule adherence, cooldowns, avoiding FOMO/revenge trading, planned exits and structured review.
+
+### 19.4 Regime-aware strategy selector
+
+Classify market conditions with measurable, testable features such as trend strength, realised volatility, range compression/expansion, directional persistence, breadth and liquidity. Use the classification to select which already-validated playbooks are eligible:
+- Strong, persistent trend: evaluate trend-following / pullback-continuation playbooks.
+- Compression followed by confirmed expansion: evaluate breakout playbooks.
+- Stable, well-defined range: evaluate mean-reversion playbooks.
+- Transition, conflicting or uncertain regime: reduce eligible playbooks or return NO TRADE.
+
+Do not hard-code universal thresholds from a book or article. Estimate thresholds on training data, freeze them before out-of-sample testing, and monitor regime-classification errors. The regime selector can return NO TRADE.
+
+### 19.5 From reading to a tested playbook
+
+For each extracted idea:
+1. Capture source and provenance.
+2. Write an original, unambiguous hypothesis.
+3. Define objective inputs, setup, trigger, invalidation, exit, timeframe and eligible instruments.
+4. Define what would falsify the hypothesis.
+5. Test on point-in-time historical data with Indian-market contract rules and realistic costs.
+6. Use chronological train/validation/test splits and walk-forward analysis.
+7. Report sample size, dates, regimes, net expectancy, average R, profit factor, drawdown, tail loss, slippage sensitivity and uncertainty.
+8. Forward-test in paper mode.
+9. Approve, revise or reject the playbook with a versioned decision record.
+
+No strategy is promoted because it comes from a famous name, a compelling story, a high backtest win rate alone or a small sample. Avoid look-ahead bias, survivorship bias, data snooping and repeated parameter tuning on the holdout set.
+
+### 19.6 Knowledge-to-decision traceability
+
+When the app recommends or rejects a setup, it may identify the relevant playbook and research note. It must show the actual rule and current market evidence, not simply cite a famous trader's name as justification. A book or article cannot override live data-quality gates, user risk limits or a NO TRADE condition.
