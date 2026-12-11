@@ -32,6 +32,7 @@ from charts import generate_smc_chart
 from groww_instruments import parse_groww_instrument_csv
 from groww_client import GrowwApiError, get_groww_client
 from groww_data import normalize_groww_historical_payload
+from groww_options import normalize_groww_option_chain
 
 app = FastAPI(
     title="Indian Index Trading Research Assistant",
@@ -176,6 +177,18 @@ async def groww_quote(data: GrowwQuoteRequest):
 async def groww_option_chain(data: GrowwOptionChainRequest):
     try:
         return {"provider": "Groww", "mode": "read_only", "payload": get_groww_client().get_option_chain(data.exchange, data.underlying, data.expiry_date)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except GrowwApiError as exc:
+        code = 503 if "not configured" in str(exc) else 502
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+
+@app.post("/groww/market-data/option-chain/validated")
+async def groww_option_chain_validated(data: GrowwOptionChainRequest):
+    try:
+        payload = get_groww_client().get_option_chain(data.exchange, data.underlying, data.expiry_date)
+        return {"provider": "Groww", "mode": "read_only", **normalize_groww_option_chain(payload)}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except GrowwApiError as exc:
