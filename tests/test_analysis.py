@@ -12,6 +12,7 @@ from analysis import (
     tag_sessions_local,
     classify_india_market_session,
     india_market_datetime,
+    validate_candles,
 )
 
 
@@ -185,6 +186,54 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(confluence["score"], 100)
         self.assertTrue(confluence["eligible"])
         self.assertEqual(confluence["direction"], "bullish")
+
+
+    def test_validate_candles_accepts_valid_ohlcv(self):
+        data = [
+            candle("2026-12-11T03:45:00Z", 100, 102, 99, 101),
+            candle("2026-12-11T03:50:00Z", 101, 103, 100, 102),
+        ]
+        result = validate_candles(data, timeframe="M5")
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["errors"], [])
+        self.assertFalse(result["trade_decision_allowed"])
+
+    def test_validate_candles_detects_invalid_ohlc(self):
+        data = [candle("2026-12-11T03:45:00Z", 100, 98, 99, 101)]
+        result = validate_candles(data, timeframe="M5")
+        self.assertFalse(result["valid"])
+        self.assertIn("INVALID_HIGH", [item["code"] for item in result["errors"]])
+
+    def test_validate_candles_detects_duplicate_and_out_of_order_times(self):
+        data = [
+            candle("2026-12-11T03:50:00Z", 100, 102, 99, 101),
+            candle("2026-12-11T03:45:00Z", 101, 103, 100, 102),
+            candle("2026-12-11T03:45:00+00:00", 102, 104, 101, 103),
+        ]
+        result = validate_candles(data)
+        codes = [item["code"] for item in result["errors"]]
+        self.assertIn("OUT_OF_ORDER_TIMESTAMP", codes)
+        self.assertIn("DUPLICATE_TIMESTAMP", codes)
+
+    def test_validate_candles_flags_stale_data_when_reference_time_given(self):
+        data = [candle("2026-12-11T03:45:00Z", 100, 102, 99, 101)]
+        result = validate_candles(
+            data,
+            timeframe="M5",
+            as_of="2026-12-11T04:10:00Z",
+        )
+        self.assertFalse(result["freshness"]["is_fresh"])
+        self.assertIn("STALE_DATA", [item["code"] for item in result["warnings"]])
+
+    def test_validate_candles_detects_future_timestamp(self):
+        data = [candle("2026-12-11T04:10:00Z", 100, 102, 99, 101)]
+        result = validate_candles(
+            data,
+            timeframe="M5",
+            as_of="2026-12-11T04:00:00Z",
+        )
+        self.assertFalse(result["valid"])
+        self.assertIn("FUTURE_CANDLE", [item["code"] for item in result["errors"]])
 
 
 if __name__ == "__main__":
