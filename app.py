@@ -30,6 +30,7 @@ from analysis import (
 )
 from charts import generate_smc_chart
 from groww_instruments import parse_groww_instrument_csv
+from groww_client import GrowwApiError, get_groww_client
 
 app = FastAPI(
     title="Indian Index Trading Research Assistant",
@@ -71,6 +72,32 @@ class GrowwInstrumentCsvRequest(BaseModel):
     as_of: str
 
 
+class GrowwLtpRequest(BaseModel):
+    exchange_symbols: List[str] = Field(min_length=1, max_length=50)
+    segment: str = "CASH"
+
+
+class GrowwQuoteRequest(BaseModel):
+    exchange: str
+    segment: str
+    trading_symbol: str
+
+
+class GrowwOptionChainRequest(BaseModel):
+    exchange: str
+    underlying: str
+    expiry_date: str
+
+
+class GrowwHistoricalCandlesRequest(BaseModel):
+    exchange: str
+    segment: str
+    groww_symbol: str
+    start_time: str
+    end_time: str
+    candle_interval: str
+
+
 class MultiTimeframeCandles(BaseModel):
     index: str
     candles: Dict[str, List[Candle]]
@@ -94,16 +121,7 @@ class JournalEntry(BaseModel):
 
 
 def provider_status() -> dict:
-    # Deliberately unavailable until Groww API access, terms and data scope
-    # have been verified. Never imply that live prices are connected.
-    return {
-        "provider": "Groww",
-        "configured": False,
-        "connected": False,
-        "market_data_available": False,
-        "mode": "read_only",
-        "message": "Groww market-data adapter is not configured yet.",
-    }
+    return get_groww_client().status()
 
 
 @app.get("/")
@@ -128,6 +146,52 @@ def health():
 @app.get("/market-data/status")
 def market_data_status():
     return provider_status()
+
+
+@app.post("/groww/market-data/ltp")
+async def groww_ltp(data: GrowwLtpRequest):
+    try:
+        return {"provider": "Groww", "mode": "read_only", "payload": get_groww_client().get_ltp(data.exchange_symbols, data.segment)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except GrowwApiError as exc:
+        code = 503 if "not configured" in str(exc) else 502
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+
+@app.post("/groww/market-data/quote")
+async def groww_quote(data: GrowwQuoteRequest):
+    try:
+        return {"provider": "Groww", "mode": "read_only", "payload": get_groww_client().get_quote(data.exchange, data.segment, data.trading_symbol)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except GrowwApiError as exc:
+        code = 503 if "not configured" in str(exc) else 502
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+
+@app.post("/groww/market-data/option-chain")
+async def groww_option_chain(data: GrowwOptionChainRequest):
+    try:
+        return {"provider": "Groww", "mode": "read_only", "payload": get_groww_client().get_option_chain(data.exchange, data.underlying, data.expiry_date)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except GrowwApiError as exc:
+        code = 503 if "not configured" in str(exc) else 502
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+
+@app.post("/groww/market-data/historical-candles")
+async def groww_historical_candles(data: GrowwHistoricalCandlesRequest):
+    try:
+        return {"provider": "Groww", "mode": "read_only", "payload": get_groww_client().get_historical_candles(
+            data.exchange, data.segment, data.groww_symbol, data.start_time, data.end_time, data.candle_interval
+        )}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except GrowwApiError as exc:
+        code = 503 if "not configured" in str(exc) else 502
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
 
 
 @app.post("/tag-sessions")
