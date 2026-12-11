@@ -26,6 +26,8 @@ The target product combines transparent, testable strategy playbooks (including 
 - This endpoint is research-only. Its output is not a validated trade recommendation and does not establish live-data freshness.
 - India Standard Time normalization and preliminary NSE intraday clock buckets (pre-open, opening, morning, midday, afternoon and closed) are implemented and tested.
 - OHLCV validation checks timestamp format, duplicate/out-of-order candles, finite numeric fields, OHLC consistency and optional timeframe-based freshness. `/analyze-candles` rejects structurally invalid candles.
+- `/validate-contract` checks supplied NIFTY, BANKNIFTY and SENSEX futures/options metadata, including product type, CE/PE, strike, expiry format, symbol/token, lot size and tick size. It never invents lot sizes; current values must come from a verified instrument master.
+- The `/session-levels` endpoint now uses India-local session labels; a legacy undefined helper reference was removed.
 - Missing intraday bars are not yet inferred because a verified exchange calendar and provider candle semantics are not connected. An official holiday/special-session calendar, Groww adapter, option-chain and contract metadata, risk engine, strategy validation, mobile dashboard and deployment are still pending.
 - Existing SMC calculations originated in a forex prototype and require Indian-index-specific review and testing before they can support decisions.
 
