@@ -76,3 +76,8 @@ The `/groww/market-data/option-chain/validated` endpoint normalizes Groww's docu
 ### Exact derivative contract selection
 
 The `/instruments/select-groww-contract` endpoint matches one requested NIFTY, BANKNIFTY or SENSEX futures/options contract against a caller-supplied Groww instrument-master CSV. It requires an exact underlying, product, expiry and (for options) strike plus CE/PE match. It blocks expired, missing, ambiguous and buy-disabled contracts, and returns provider-sourced lot size, tick size, trading symbol and instrument token without inventing values. The CSV snapshot and its supplied `as_of` timestamp are not independently authenticated; a metadata match does not establish current exchange tradability or quote freshness. Trade decisions remain disabled.
+
+
+### Official Groww instrument-master refresh
+
+The `GET /instruments/groww-master/refresh` endpoint downloads the public CSV from Groww's documented fixed asset URL, parses the supported NIFTY, BANKNIFTY and SENSEX F&O rows, and returns a SHA-256 content hash plus local retrieval timestamp. The downloader uses a fixed HTTPS host/path, bounded timeout and 30 MB response limit, rejects redirects away from that exact URL, and sends no Groww access token. A successful download is not proof of the file's exchange-effective date or current tradability; `effective_date_verified` remains false and `trade_decision_allowed` remains false. [Groww instrument CSV documentation](https://groww.in/trade-api/docs/curl/instruments).
