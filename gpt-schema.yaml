@@ -30,6 +30,64 @@ paths:
       responses:
         "200":
           description: Read-only market-data provider status
+  /groww/market-data/ltp:
+    post:
+      operationId: getGrowwLtp
+      summary: Fetch last traded prices for up to 50 exchange symbols
+      description: Read-only Groww market data. Requires GROWW_ACCESS_TOKEN on the server.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrowwLtpRequest"
+      responses:
+        "200":
+          description: Last traded prices
+        "503":
+          description: Groww token is not configured
+  /groww/market-data/quote:
+    post:
+      operationId: getGrowwQuote
+      summary: Fetch one instrument quote and market depth
+      description: Read-only Groww market data; no broker order operations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrowwQuoteRequest"
+      responses:
+        "200":
+          description: Quote data
+  /groww/market-data/option-chain:
+    post:
+      operationId: getGrowwOptionChain
+      summary: Fetch option chain and Greeks for a supported index and expiry
+      description: Read-only Groww derivatives market data.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrowwOptionChainRequest"
+      responses:
+        "200":
+          description: Option chain
+  /groww/market-data/historical-candles:
+    post:
+      operationId: getGrowwHistoricalCandles
+      summary: Fetch historical candles for a Groww instrument symbol
+      description: Read-only historical data; interval and instrument are validated.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrowwHistoricalCandlesRequest"
+      responses:
+        "200":
+          description: Historical OHLCV and available open interest
   /tag-sessions:
     post:
       operationId: tagSessions
@@ -157,6 +215,65 @@ paths:
           description: Journal integration is not configured
 components:
   schemas:
+    GrowwLtpRequest:
+      type: object
+      required: [exchange_symbols]
+      properties:
+        exchange_symbols:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            pattern: "^(NSE|BSE)_.+$"
+        segment:
+          type: string
+          enum: [CASH, FNO]
+          default: CASH
+    GrowwQuoteRequest:
+      type: object
+      required: [exchange, segment, trading_symbol]
+      properties:
+        exchange:
+          type: string
+          enum: [NSE, BSE]
+        segment:
+          type: string
+          enum: [CASH, FNO]
+        trading_symbol:
+          type: string
+    GrowwOptionChainRequest:
+      type: object
+      required: [exchange, underlying, expiry_date]
+      properties:
+        exchange:
+          type: string
+          enum: [NSE, BSE]
+        underlying:
+          type: string
+          enum: [NIFTY, BANKNIFTY, SENSEX]
+        expiry_date:
+          type: string
+          format: date
+    GrowwHistoricalCandlesRequest:
+      type: object
+      required: [exchange, segment, groww_symbol, start_time, end_time, candle_interval]
+      properties:
+        exchange:
+          type: string
+          enum: [NSE, BSE]
+        segment:
+          type: string
+          enum: [CASH, FNO]
+        groww_symbol:
+          type: string
+        start_time:
+          type: string
+        end_time:
+          type: string
+        candle_interval:
+          type: string
+          enum: [1minute, 5minute, 10minute, 15minute, 30minute, 60minute, day]
     Candle:
       type: object
       required: [time, open, high, low, close, volume]
