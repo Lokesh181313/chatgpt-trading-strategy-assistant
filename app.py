@@ -13,6 +13,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from analysis import (
+    classify_india_market_session,
     compute_session_levels,
     detect_bos,
     detect_bullish_or_bearish_engulfing,
@@ -24,6 +25,7 @@ from analysis import (
     detect_trend_bias,
     score_confluence,
     tag_sessions_local,
+    validate_candles,
 )
 from charts import generate_smc_chart
 
@@ -53,6 +55,11 @@ class CandleList(BaseModel):
     candles: List[Candle]
 
 
+class CandleValidationRequest(CandleList):
+    timeframe: Optional[str] = None
+    as_of: Optional[str] = None
+
+
 class MultiTimeframeCandles(BaseModel):
     index: str
     candles: Dict[str, List[Candle]]
@@ -73,20 +80,6 @@ class JournalEntry(BaseModel):
     news_events: str = ""
     chart_url: str = ""
     status: str = "Planned"
-
-
-def label_session(utc_iso_time: str) -> str:
-    dt = datetime.fromisoformat(utc_iso_time.replace("Z", "+00:00"))
-    hour = dt.hour
-    if 0 <= hour < 7:
-        return "Asia"
-    if 7 <= hour < 12:
-        return "London"
-    if 12 <= hour < 17:
-        return "NewYork"
-    if 17 <= hour < 24:
-        return "PostNY"
-    return "Unknown"
 
 
 def provider_status() -> dict:
@@ -130,11 +123,21 @@ def market_data_status():
 async def tag_sessions(data: CandleList):
     try:
         return [
-            {**candle.dict(), "session": label_session(candle.time)}
+            {**candle.dict(), "session": classify_india_market_session(candle.time)}
             for candle in data.candles
         ]
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/validate-candles")
+async def validate_candle_data(data: CandleValidationRequest):
+    result = validate_candles(
+        [candle.dict() for candle in data.candles],
+        timeframe=data.timeframe,
+        as_of=data.as_of,
+    )
+    return result
 
 
 @app.post("/session-levels")
@@ -173,6 +176,20 @@ async def analyze_candles(payload: MultiTimeframeCandles):
         tf: [c.dict() for c in payload.candles[tf]]
         for tf in TIMEFRAMES
     }
+    validation = {
+        tf: validate_candles(items, timeframe=tf)
+        for tf, items in candles.items()
+    }
+    invalid_timeframes = [tf for tf, result in validation.items() if not result["valid"]]
+    if invalid_timeframes:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "Candle data failed structural validation.",
+                "timeframes": invalid_timeframes,
+                "validation": validation,
+            },
+        )
     too_short = [tf for tf in TIMEFRAMES if len(candles[tf]) < 3]
     if too_short:
         raise HTTPException(
@@ -234,6 +251,7 @@ async def analyze_candles(payload: MultiTimeframeCandles):
         "index": index,
         "data_source": "user_supplied_candles",
         "live_data_verified": False,
+        "candle_validation": validation,
         "HTF_Bias": htf_bias,
         "MTF_Zones": mtf_zones,
         "LTF_Entry": ltf_entry,
