@@ -91,3 +91,10 @@ The `POST /groww/market-data/option-chain/snapshot` endpoint fetches the request
 ### Preview-only risk calculator
 
 The `POST /risk/preview` endpoint calculates long-only whole-lot position size, stop-distance loss, estimated round-trip costs and net target rewards/risk ratios. It requires a user-supplied rupee risk budget and estimated costs, tick-aligned prices, verified contract metadata and explicitly verified data freshness. Missing or invalid inputs produce a blocked response with zero quantity. Costs are estimates, not a live brokerage, tax or slippage engine. The endpoint always returns `trade_decision_allowed: false`; it is not a trade signal and cannot execute orders. Daily/weekly portfolio limits, strategy validation and live data verification are still outstanding.
+
+
+### Portfolio risk guardrails
+
+The `POST /risk/portfolio-check` endpoint checks a caller-supplied portfolio snapshot against explicit user-configured daily loss, weekly loss, maximum open-risk, maximum trades-per-day and consecutive-loss cooldown limits. It evaluates the proposed trade risk against remaining daily/weekly loss capacity and current open exposure. Missing, negative, non-finite or malformed values block the check. A `WITHIN_CONFIGURED_LIMITS` result means only that the supplied numbers do not breach these configured thresholds; it is not trade approval.
+
+This first version is deliberately stateless: it does not read Groww account positions, fetch realized P&L, persist a trade journal or maintain a loss streak. The caller must supply an accurate, current snapshot. Until an auditable journal/state source is connected and verified, this endpoint must not be treated as an operational trading control. It always returns `trade_allowed: false` and `trade_decision_allowed: false`.
