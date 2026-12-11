@@ -2,9 +2,9 @@ import unittest
 from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master
 
 CSV = (
- "exchange,exchange_token,trading_symbol,groww_symbol,name,instrument_type,segment,series,isin,underlying_symbol,underlying_exchange_token,expiry_date,strike_price,lot_size,tick_size,freeze_quantity,is_reserved,buy_allowed,sell_allowed\\n"
- "NSE,123,NIFTY27JAN25000CE,NSE-NIFTY-28Jan27-25000-CE,,CE,FNO,,,NIFTY,26000,2027-01-28,25000,65,0.05,1800,0,1,1\\n"
- "NSE,124,NIFTY27JAN25000PE,NSE-NIFTY-28Jan27-25000-PE,,PE,FNO,,,NIFTY,26000,2027-01-28,25000,65,0.05,1800,0,1,1\\n"
+ "exchange,exchange_token,trading_symbol,groww_symbol,name,instrument_type,segment,series,isin,underlying_symbol,underlying_exchange_token,expiry_date,strike_price,lot_size,tick_size,freeze_quantity,is_reserved,buy_allowed,sell_allowed\n"
+ "NSE,123,NIFTY27JAN25000CE,NSE-NIFTY-28Jan27-25000-CE,,CE,FNO,,,NIFTY,26000,2027-01-28,25000,65,0.05,1800,0,1,1\n"
+ "NSE,124,NIFTY27JAN25000PE,NSE-NIFTY-28Jan27-25000-PE,,PE,FNO,,,NIFTY,26000,2027-01-28,25000,65,0.05,1800,0,1,1\n"
 )
 
 def chain(symbol_ce="NIFTY27JAN25000CE", symbol_pe="NIFTY27JAN25000PE"):
