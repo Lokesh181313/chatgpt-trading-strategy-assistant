@@ -55,6 +55,8 @@ class JournalEventTests(unittest.TestCase):
             append_trade_event(self.db, "E1", "OPENED", {**self.opened(), "occurred_at": "2026-12-11T09:30:00"})
         with self.assertRaisesRegex(ValueError, "not allowed"):
             append_trade_event(self.db, "E2", "OPENED", {**self.opened(), "api_key": "nope"})
+        with self.assertRaisesRegex(ValueError, "non-negative"):
+            append_trade_event(self.db, "E3", "CLOSED", {"trade_id": "T1", "occurred_at": "2026-12-11T09:40:00+05:30", "exit_price": 90, "total_costs_rupees": -1})
 
 
 if __name__ == "__main__":
