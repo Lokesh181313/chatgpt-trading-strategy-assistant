@@ -31,6 +31,7 @@ from analysis import (
 from charts import generate_smc_chart
 from groww_instruments import parse_groww_instrument_csv
 from groww_client import GrowwApiError, get_groww_client
+from groww_data import normalize_groww_historical_payload
 
 app = FastAPI(
     title="Indian Index Trading Research Assistant",
@@ -96,6 +97,7 @@ class GrowwHistoricalCandlesRequest(BaseModel):
     start_time: str
     end_time: str
     candle_interval: str
+    as_of: str
 
 
 class MultiTimeframeCandles(BaseModel):
@@ -187,6 +189,22 @@ async def groww_historical_candles(data: GrowwHistoricalCandlesRequest):
         return {"provider": "Groww", "mode": "read_only", "payload": get_groww_client().get_historical_candles(
             data.exchange, data.segment, data.groww_symbol, data.start_time, data.end_time, data.candle_interval
         )}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except GrowwApiError as exc:
+        code = 503 if "not configured" in str(exc) else 502
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+
+@app.post("/groww/market-data/historical-candles/validated")
+async def groww_historical_candles_validated(data: GrowwHistoricalCandlesRequest):
+    try:
+        payload = get_groww_client().get_historical_candles(
+            data.exchange, data.segment, data.groww_symbol,
+            data.start_time, data.end_time, data.candle_interval
+        )
+        result = normalize_groww_historical_payload(payload, data.candle_interval, data.as_of)
+        return {"provider": "Groww", "mode": "read_only", **result}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except GrowwApiError as exc:
