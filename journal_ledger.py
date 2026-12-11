@@ -136,6 +136,18 @@ def build_portfolio_snapshot_from_events(events, as_of_date):
                     "source_status": reconstructed["source_status"], "trade_decision_allowed": False}
     result = build_portfolio_snapshot({"as_of_date": as_of_date,
         "closed_trades": closed_trades, "open_positions": open_positions})
+    try:
+        as_of = date.fromisoformat(as_of_date)
+        opened_today = 0
+        for event in events:
+            if event.get("event_type") == "OPENED":
+                opened_at = datetime.fromisoformat(event["payload"]["occurred_at"]).astimezone(ZoneInfo("Asia/Kolkata"))
+                if opened_at.date() == as_of:
+                    opened_today += 1
+        result["trades_taken_today"] = opened_today
+    except (KeyError, ValueError, TypeError):
+        return {"status": "BLOCKED", "errors": ["Could not derive today's opened trade count."],
+                "source_status": reconstructed["source_status"], "trade_decision_allowed": False}
     result["source_status"] = reconstructed["source_status"]
     result["event_count"] = len(events)
     result["trade_decision_allowed"] = False
