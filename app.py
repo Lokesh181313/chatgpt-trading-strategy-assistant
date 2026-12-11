@@ -42,6 +42,7 @@ from portfolio_risk import check_portfolio_limits
 from journal_ledger import build_portfolio_snapshot, build_portfolio_snapshot_from_events
 from journal_store import add_journal_record, list_journal_records
 from journal_events import append_trade_event, list_trade_events, reconstruct_trades
+from regime_engine import classify_market_regime
 
 app = FastAPI(
     title="Indian Index Trading Research Assistant",
@@ -54,6 +55,14 @@ app = FastAPI(
 
 TIMEFRAMES = ("D1", "H4", "H1", "M15", "M5")
 INDICES = ("NIFTY", "BANKNIFTY", "SENSEX")
+
+
+class RegimeRequest(BaseModel):
+    candles: List[Dict[str, Any]] = Field(min_length=1, max_length=20000)
+    window: int = 20
+    min_efficiency_trend: float = 0.35
+    max_efficiency_range: float = 0.20
+    high_volatility_multiple: float = 2.0
 
 
 class Candle(BaseModel):
@@ -856,3 +865,13 @@ if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run("app:app", host="0.0.0.0", port=8000)
+
+
+
+@app.post("/research/market-regime")
+async def market_regime(data: RegimeRequest):
+    """Classify supplied candles using transparent heuristic regime labels."""
+    try:
+        return classify_market_regime(**data.dict())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
