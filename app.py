@@ -6,7 +6,7 @@ added only after its current API permissions and hosting requirements are verifi
 import os
 from collections import defaultdict
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response
@@ -26,6 +26,7 @@ from analysis import (
     score_confluence,
     tag_sessions_local,
     validate_candles,
+    validate_derivative_contract,
 )
 from charts import generate_smc_chart
 
@@ -58,6 +59,10 @@ class CandleList(BaseModel):
 class CandleValidationRequest(CandleList):
     timeframe: Optional[str] = None
     as_of: Optional[str] = None
+
+
+class DerivativeContractRequest(BaseModel):
+    contract: Dict[str, Any]
 
 
 class MultiTimeframeCandles(BaseModel):
@@ -140,11 +145,16 @@ async def validate_candle_data(data: CandleValidationRequest):
     return result
 
 
+@app.post("/validate-contract")
+async def validate_contract(data: DerivativeContractRequest):
+    return validate_derivative_contract(data.contract)
+
+
 @app.post("/session-levels")
 async def session_levels(data: CandleList):
     session_groups = defaultdict(list)
     for candle in data.candles:
-        session_groups[label_session(candle.time)].append(candle)
+        session_groups[classify_india_market_session(candle.time)].append(candle)
 
     return {
         session: {
