@@ -61,3 +61,8 @@ MIT. See [LICENSE](LICENSE).
 The server now contains an allowlisted Groww client for LTP, single-instrument quote, option chain and historical candles. It uses only HTTP GET requests to documented market-data endpoints; there are no order, portfolio, position, margin or account mutation methods. The access token is read from `GROWW_ACCESS_TOKEN` and must be configured through a deployment secret manager, never committed to Git. A configured token is not treated as proof of connectivity; only a successful market-data response can establish that. Groww tokens expire daily at 6:00 AM IST, and automatic renewal is not implemented.
 
 The API endpoints are under `/groww/market-data/`. They are not yet connected to a deployed service, and no live-data request has been authenticated or verified. Historical candles and option-chain results still require freshness, completeness, exchange-calendar and contract validation before use in research.
+
+
+### Validated historical candle path
+
+The `/groww/market-data/historical-candles/validated` endpoint fetches Groww historical candle data and normalizes the documented row format (timestamp, OHLC, volume, and optional open interest). It checks numeric validity, OHLC consistency, duplicate/out-of-order timestamps and age against a caller-supplied ISO-8601 `as_of` timestamp. The 1/5/10/15/30/60-minute and daily intervals use separate conservative freshness windows. A stale or malformed response is marked invalid; this endpoint never authorizes a trade. Groww's historical API documents candle rows and available intervals; its older candle-range route is marked deprecated, so this client uses the newer historical-candles route. [Groww historical candle documentation](https://groww.in/trade-api/docs/curl/backtesting).
