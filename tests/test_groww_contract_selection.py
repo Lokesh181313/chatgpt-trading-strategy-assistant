@@ -1,12 +1,12 @@
 import unittest
 from groww_instruments import select_groww_contract
 
-HEADER = ("exchange,exchange_token,trading_symbol,groww_symbol,name,instrument_type,segment,series,isin,underlying_symbol,underlying_exchange_token,expiry_date,strike_price,lot_size,tick_size,freeze_quantity,is_reserved,buy_allowed,sell_allowed\\n")
+HEADER = ("exchange,exchange_token,trading_symbol,groww_symbol,name,instrument_type,segment,series,isin,underlying_symbol,underlying_exchange_token,expiry_date,strike_price,lot_size,tick_size,freeze_quantity,is_reserved,buy_allowed,sell_allowed\n")
 CSV = HEADER + (
-    "NSE,123,NIFTY27JAN25000CE,NSE-NIFTY-28Jan27-25000-CE,,CE,FNO,,,NIFTY,26000,2027-01-28,25000,65,0.05,1800,0,1,1\\n"
-    "NSE,124,NIFTY27JAN25000PE,NSE-NIFTY-28Jan27-25000-PE,,PE,FNO,,,NIFTY,26000,2027-01-28,25000,65,0.05,1800,0,1,1\\n"
-    "NSE,125,NIFTY27JANFUT,NSE-NIFTY-28Jan27-FUT,,FUT,FNO,,,NIFTY,26000,2027-01-28,,65,0.05,1800,0,1,1\\n"
-    "BSE,456,SENSEX27JAN80000CE,BSE-SENSEX-28Jan27-80000-CE,,CE,FNO,,,SENSEX,999,2027-01-28,80000,20,0.05,1000,0,1,1\\n"
+    "NSE,123,NIFTY27JAN25000CE,NSE-NIFTY-28Jan27-25000-CE,,CE,FNO,,,NIFTY,26000,2027-01-28,25000,65,0.05,1800,0,1,1\n"
+    "NSE,124,NIFTY27JAN25000PE,NSE-NIFTY-28Jan27-25000-PE,,PE,FNO,,,NIFTY,26000,2027-01-28,25000,65,0.05,1800,0,1,1\n"
+    "NSE,125,NIFTY27JANFUT,NSE-NIFTY-28Jan27-FUT,,FUT,FNO,,,NIFTY,26000,2027-01-28,,65,0.05,1800,0,1,1\n"
+    "BSE,456,SENSEX27JAN80000CE,BSE-SENSEX-28Jan27-80000-CE,,CE,FNO,,,SENSEX,999,2027-01-28,80000,20,0.05,1000,0,1,1\n"
 )
 AS_OF = "2026-12-11T10:00:00+05:30"
 
@@ -42,7 +42,7 @@ class GrowwContractSelectionTests(unittest.TestCase):
         self.assertIn("INVALID_STRIKE", codes)
 
     def test_blocks_when_buy_permission_is_false(self):
-        csv_text = CSV.replace(",0,1,1\\n", ",0,0,1\\n", 1)
+        csv_text = CSV.replace(",0,1,1\n", ",0,0,1\n", 1)
         result = select_groww_contract(csv_text, AS_OF, "NIFTY", "OPT", "2027-01-28", 25000, "CE")
         self.assertIn("BUY_NOT_ALLOWED", [e["code"] for e in result["errors"]])
 
