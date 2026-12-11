@@ -66,3 +66,8 @@ The API endpoints are under `/groww/market-data/`. They are not yet connected to
 ### Validated historical candle path
 
 The `/groww/market-data/historical-candles/validated` endpoint fetches Groww historical candle data and normalizes the documented row format (timestamp, OHLC, volume, and optional open interest). It checks numeric validity, OHLC consistency, duplicate/out-of-order timestamps and age against a caller-supplied ISO-8601 `as_of` timestamp. The 1/5/10/15/30/60-minute and daily intervals use separate conservative freshness windows. A stale or malformed response is marked invalid; this endpoint never authorizes a trade. Groww's historical API documents candle rows and available intervals; its older candle-range route is marked deprecated, so this client uses the newer historical-candles route. [Groww historical candle documentation](https://groww.in/trade-api/docs/curl/backtesting).
+
+
+### Validated option-chain path
+
+The `/groww/market-data/option-chain/validated` endpoint normalizes Groww's documented index option-chain response into sorted strikes and CE/PE legs. It checks positive underlying LTP, non-negative finite option LTP/OI/volume, trading symbols and available finite Greeks. Crucially, the documented response does not include a per-quote exchange timestamp, so the endpoint labels freshness `UNVERIFIED`; its local retrieval time is not represented as an exchange quote time. It is for display/research only and cannot authorize a trade. [Groww live-data and option-chain documentation](https://groww.in/trade-api/docs/curl/live-data).
