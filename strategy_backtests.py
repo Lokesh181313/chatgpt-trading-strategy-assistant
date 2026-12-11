@@ -1,0 +1,118 @@
+"""RSI/Bollinger mean-reversion research backtest; futures/underlying only."""
+import math
+from backtest_engine import validate_backtest_candles, _finite_number, _metrics
+
+def _sma(values, period):
+    return sum(values[-period:]) / period
+
+def _rsi(closes, period):
+    changes = [closes[i] - closes[i - 1] for i in range(1, len(closes))]
+    if len(changes) < period:
+        return None
+    gains = [max(x, 0.0) for x in changes[-period:]]
+    losses = [max(-x, 0.0) for x in changes[-period:]]
+    avg_gain, avg_loss = sum(gains) / period, sum(losses) / period
+    if avg_loss == 0:
+        return 100.0 if avg_gain else 50.0
+    return 100.0 - (100.0 / (1.0 + avg_gain / avg_loss))
+
+def run_rsi_bollinger_mean_reversion(candles, rsi_period=14, band_period=20, band_std=2.0,
+                                     oversold=30.0, overbought=70.0, quantity=1, point_value=1.0,
+                                     fee_bps_per_side=1.0, slippage_bps_per_side=1.0,
+                                     initial_capital=100000.0, max_holding_bars=20):
+    """Enter on close back inside a Bollinger band with RSI confirmation; fill next open.
+
+    Exit on a close crossing the middle band, a close-based percentage stop, or time stop.
+    All signals use completed candles. No options pricing or broker orders are modeled.
+    """
+    rows = validate_backtest_candles(candles)
+    for name, value in (("rsi_period", rsi_period), ("band_period", band_period), ("max_holding_bars", max_holding_bars), ("quantity", quantity)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 2:
+            raise ValueError(f"{name} must be an integer of at least 2.")
+    if quantity < 1:
+        raise ValueError("quantity must be positive.")
+    band_std = _finite_number(band_std, "band_std", 0, False)
+    oversold = _finite_number(oversold, "oversold", 0)
+    overbought = _finite_number(overbought, "overbought", 0)
+    if not 0 < oversold < overbought < 100:
+        raise ValueError("RSI thresholds must satisfy 0 < oversold < overbought < 100.")
+    point_value = _finite_number(point_value, "point_value", 0, False)
+    fee_bps = _finite_number(fee_bps_per_side, "fee_bps_per_side", 0)
+    slip_bps = _finite_number(slippage_bps_per_side, "slippage_bps_per_side", 0)
+    capital = _finite_number(initial_capital, "initial_capital", 0, False)
+    closes = [r["close"] for r in rows]
+    warmup = max(band_period, rsi_period + 1)
+    if len(rows) <= warmup + 1:
+        raise ValueError("Not enough candles for indicator warmup and evaluation.")
+    trades, equity = [], [capital]
+    position = None
+    for i in range(warmup, len(rows) - 1):
+        window = closes[i - band_period + 1:i + 1]
+        mean = sum(window) / band_period
+        variance = sum((x - mean) ** 2 for x in window) / band_period
+        deviation = math.sqrt(variance)
+        upper, lower = mean + band_std * deviation, mean - band_std * deviation
+        rsi = _rsi(closes[:i + 1], rsi_period)
+        previous_window = closes[i - band_period:i]
+        previous_mean = sum(previous_window) / band_period
+        previous_dev = math.sqrt(sum((x - previous_mean) ** 2 for x in previous_window) / band_period)
+        previous_lower = previous_mean - band_std * previous_dev
+        previous_upper = previous_mean + band_std * previous_dev
+        long_signal = closes[i - 1] < previous_lower and closes[i] >= lower and rsi <= oversold
+        short_signal = closes[i - 1] > previous_upper and closes[i] <= upper and rsi >= overbought
+        exit_signal = False
+        if position:
+            held = i - position["entry_signal_index"]
+            adverse = ((closes[i] - position["entry_fill"]) / position["entry_fill"] if position["side"] == "LONG"
+                       else (position["entry_fill"] - closes[i]) / position["entry_fill"])
+            if adverse <= -position["stop_pct"]:
+                exit_signal = "CLOSE_BASED_STOP"
+            elif position["side"] == "LONG" and closes[i] >= mean:
+                exit_signal = "MIDDLE_BAND_TARGET"
+            elif position["side"] == "SHORT" and closes[i] <= mean:
+                exit_signal = "MIDDLE_BAND_TARGET"
+            elif held >= max_holding_bars:
+                exit_signal = "TIME_STOP"
+        if position and exit_signal:
+            fill = rows[i + 1]["open"] * (1 - slip_bps / 10000 if position["side"] == "LONG" else 1 + slip_bps / 10000)
+            gross = ((fill - position["entry_fill"]) if position["side"] == "LONG" else (position["entry_fill"] - fill)) * quantity * point_value
+            fee = (position["entry_fill"] + fill) * quantity * point_value * fee_bps / 10000
+            net = gross - fee
+            trades.append({"side": position["side"], "entry_time": position["entry_time"], "exit_time": rows[i + 1]["time"],
+                           "entry_price": round(position["entry_fill"], 6), "exit_price": round(fill, 6),
+                           "gross_pnl_rupees": round(gross, 2), "fees_rupees": round(fee, 2),
+                           "net_pnl_rupees": round(net, 2), "exit_reason": exit_signal})
+            capital += net
+            equity.append(capital)
+            position = None
+        elif position is None and (long_signal or short_signal):
+            side = "LONG" if long_signal else "SHORT"
+            fill = rows[i + 1]["open"] * (1 + slip_bps / 10000 if side == "LONG" else 1 - slip_bps / 10000)
+            position = {"side": side, "entry_fill": fill, "entry_time": rows[i + 1]["time"],
+                        "entry_signal_index": i, "stop_pct": 0.01}
+    if position:
+        final = rows[-1]
+        fill = final["close"] * (1 - slip_bps / 10000 if position["side"] == "LONG" else 1 + slip_bps / 10000)
+        gross = ((fill - position["entry_fill"]) if position["side"] == "LONG" else (position["entry_fill"] - fill)) * quantity * point_value
+        fee = (position["entry_fill"] + fill) * quantity * point_value * fee_bps / 10000
+        net = gross - fee
+        trades.append({"side": position["side"], "entry_time": position["entry_time"], "exit_time": final["time"],
+                       "entry_price": round(position["entry_fill"], 6), "exit_price": round(fill, 6),
+                       "gross_pnl_rupees": round(gross, 2), "fees_rupees": round(fee, 2),
+                       "net_pnl_rupees": round(net, 2), "exit_reason": "END_OF_DATA"})
+        capital += net
+        equity.append(capital)
+    return {"status": "RESEARCH_BACKTEST_COMPLETE", "strategy": "RSI_BOLLINGER_MEAN_REVERSION",
+            "parameters": {"rsi_period": rsi_period, "band_period": band_period, "band_std": band_std,
+                           "oversold": oversold, "overbought": overbought, "quantity": quantity,
+                           "point_value": point_value, "fee_bps_per_side": fee_bps,
+                           "slippage_bps_per_side": slip_bps, "max_holding_bars": max_holding_bars,
+                           "close_based_stop_pct": 1.0},
+            "metrics": _metrics(trades, equity, _finite_number(initial_capital, "initial_capital", 0, False)),
+            "trades": trades, "equity_curve_rupees": [round(x, 2) for x in equity],
+            "execution_model": "COMPLETED_CLOSE_SIGNAL_NEXT_BAR_OPEN_FILL",
+            "data_status": "CALLER_SUPPLIED_NOT_PROVIDER_VERIFIED", "trade_decision_allowed": False,
+            "limitations": ["Research-only futures/underlying point-value model; not an options backtest.",
+                           "Close-based 1% stop can gap; actual loss may exceed the nominal threshold.",
+                           "No exchange calendar, missing-bar, contract-roll, intrabar sequencing or market-impact model.",
+                           "Fees and slippage are caller-supplied; this does not establish profitability."]}
