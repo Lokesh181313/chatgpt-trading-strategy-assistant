@@ -35,6 +35,7 @@ from groww_client import GrowwApiError, get_groww_client
 from groww_data import normalize_groww_historical_payload
 from groww_options import normalize_groww_option_chain, reconcile_option_chain_with_instrument_master, reconcile_option_chain_with_instruments
 from risk_engine import preview_long_trade
+from backtest_engine import run_donchian_backtest
 from portfolio_risk import check_portfolio_limits
 from journal_ledger import build_portfolio_snapshot, build_portfolio_snapshot_from_events
 from journal_store import add_journal_record, list_journal_records
@@ -124,6 +125,16 @@ class GrowwHistoricalCandlesRequest(BaseModel):
 class MultiTimeframeCandles(BaseModel):
     index: str
     candles: Dict[str, List[Candle]]
+
+
+class BacktestRequest(BaseModel):
+    candles: List[Dict[str, Any]]
+    lookback: int = 20
+    quantity: int = 1
+    point_value: float = 1.0
+    fee_bps_per_side: float = 1.0
+    slippage_bps_per_side: float = 1.0
+    initial_capital: float = 100000.0
 
 
 class RiskPreviewRequest(BaseModel):
@@ -547,6 +558,25 @@ async def analyze_candles(payload: MultiTimeframeCandles):
             "independently. No broker execution is available."
         ),
     }
+
+
+@app.post("/research/backtest/donchian")
+async def research_donchian_backtest(data: BacktestRequest):
+    """Run a caller-supplied, research-only long futures/underlying baseline."""
+    if len(data.candles) > 20000:
+        raise HTTPException(status_code=413, detail="A maximum of 20,000 candles is allowed per request.")
+    try:
+        return run_donchian_backtest(
+            data.candles,
+            lookback=data.lookback,
+            quantity=data.quantity,
+            point_value=data.point_value,
+            fee_bps_per_side=data.fee_bps_per_side,
+            slippage_bps_per_side=data.slippage_bps_per_side,
+            initial_capital=data.initial_capital,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/risk/preview")
