@@ -157,3 +157,8 @@ Walk-forward output now includes a 95% Wilson interval for the observed out-of-s
 ### Heuristic market regime endpoint
 
 `POST /research/market-regime` classifies caller-supplied OHLC candles as `TREND_UP`, `TREND_DOWN`, `RANGE`, `HIGH_VOLATILITY`, or `UNCERTAIN`. It uses close-to-close directional efficiency and the latest candle range relative to the prior-window median. Insufficient data returns `UNCERTAIN`. This is deliberately a transparent heuristic, not a predictive model: it does not yet incorporate volume, market breadth, India VIX, event risk or multi-timeframe confirmation. It never authorizes trades, and thresholds need instrument/timeframe-specific out-of-sample calibration.
+
+
+### Descriptive market regime classifier
+
+The research-only `POST /research/market-regime` endpoint labels the trailing completed-candle window as `TRENDING`, `RANGING` or `UNCERTAIN`. It reports directional efficiency, net displacement, average true range and transparent thresholds. The classifier requires chronological, valid OHLC candles and returns `UNCERTAIN` when history is insufficient. It is a transparent heuristic, not a calibrated model, forecast, trade signal or permission to select a strategy automatically. Thresholds require instrument- and timeframe-specific validation before practical use.
