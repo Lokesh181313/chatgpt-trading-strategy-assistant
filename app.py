@@ -22,12 +22,14 @@ from streaming_service import LiveStreamService
 from instrument_master import InstrumentMaster
 from scanner_engine import ScannerInputError, analyze_stock, rank_stock_setups
 from historical_data import HistoricalDataError, normalize_historical_payload
+from scan_coordinator import ScanCoordinator
 
 load_dotenv()
 instrument_master = InstrumentMaster()
-app = FastAPI(title="Indian Market Intelligence API", version="1.8.0")
+app = FastAPI(title="Indian Market Intelligence API", version="1.9.0")
 live_stream_service = LiveStreamService()
 live_market_store = live_stream_service.store
+scan_coordinator = ScanCoordinator(history_limit=1000)
 
 
 class GrowwLTPRequest(BaseModel):
@@ -108,6 +110,22 @@ class UniverseScannerRequest(BaseModel):
     instrument_type: Literal["EQUITY", "FUTURE", "OPTION", "INDEX"] = "EQUITY"
     query: str | None = Field(default=None, max_length=80)
     offset: int = Field(default=0, ge=0)
+    max_symbols: int = Field(default=20, ge=1, le=50)
+    start_time: str
+    end_time: str
+    interval: str = "5minute"
+    segment: Literal["CASH", "FNO"] = "CASH"
+    capital: float = Field(default=100000, gt=0)
+    risk_percent: float = Field(default=0.5, gt=0, le=2)
+    breakout_lookback: int = Field(default=20, ge=10, le=50)
+    limit: int = Field(default=20, ge=1, le=50)
+
+
+class RotatingUniverseScannerRequest(BaseModel):
+    provider: Literal["groww", "fyers"]
+    exchange: Literal["NSE", "BSE"] = "NSE"
+    instrument_type: Literal["EQUITY", "FUTURE", "OPTION", "INDEX"] = "EQUITY"
+    query: str | None = Field(default=None, max_length=80)
     max_symbols: int = Field(default=20, ge=1, le=50)
     start_time: str
     end_time: str
@@ -328,6 +346,70 @@ def scan_instrument_universe(req: UniverseScannerRequest):
         "all_results": results,
         "data_note": "Bounded historical batch only. Pagination is required to cover the full eligible universe; request volume and history windows are subject to broker account entitlements. This is not a continuous live scanner. No orders are placed.",
     }
+
+
+@app.post("/scanner/universe/rotate")
+def scan_next_universe_page(req: RotatingUniverseScannerRequest):
+    """Automatically rotate through pages of the loaded broker instrument master."""
+    key = scan_coordinator.key(
+        req.provider, req.exchange, req.instrument_type, req.query
+    )
+    try:
+        first_page = instrument_master.list_instruments(
+            provider=req.provider, exchange=req.exchange,
+            instrument_type=req.instrument_type, query=req.query,
+            limit=1, offset=0,
+        )
+        page = scan_coordinator.reserve_page(
+            key, first_page["total"], req.max_symbols
+        )
+        if first_page["total"] == 0:
+            return {
+                "status": "no_matching_instruments",
+                "rotation": page,
+                "scan_history": {"recorded": 0, "history_size": scan_coordinator.status()["history_size"]},
+                "ranked_setups": [], "errors": [],
+            }
+        actual_request = UniverseScannerRequest(
+            provider=req.provider, exchange=req.exchange,
+            instrument_type=req.instrument_type, query=req.query,
+            offset=page["offset"], max_symbols=page["limit"],
+            start_time=req.start_time, end_time=req.end_time,
+            interval=req.interval, segment=req.segment,
+            capital=req.capital, risk_percent=req.risk_percent,
+            breakout_lookback=req.breakout_lookback, limit=req.limit,
+        )
+        result = scan_instrument_universe(actual_request)
+        history = scan_coordinator.record(
+            key, result.get("all_results", []), result.get("errors", [])
+        )
+        result["rotation"] = {
+            **page, "total_instruments": first_page["total"],
+            "batch_size": page["limit"], "automatically_selected": True,
+        }
+        result["scan_history"] = history
+        result["data_note"] += " Rotation cursor and scan history are held in this process only and reset on restart; use one application worker until durable shared storage is implemented."
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/scanner/history")
+def get_scanner_history(limit: int = 100, provider: Literal["groww", "fyers"] | None = None):
+    """Read recent historical scan records; these are not live prices."""
+    if not 1 <= limit <= 500:
+        raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
+    key_prefix = f"{provider.lower()}|" if provider else None
+    records = scan_coordinator.history(limit=500)
+    if key_prefix:
+        records = [item for item in records if item["scan_key"].startswith(key_prefix)]
+    return {"records": records[:limit], "status": scan_coordinator.status()}
+
+
+@app.get("/scanner/rotation/status")
+def scanner_rotation_status():
+    """Expose in-process rotation cursors and scan-history capacity."""
+    return scan_coordinator.status()
 
 
 @app.get("/instruments/status")
