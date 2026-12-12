@@ -12,9 +12,10 @@ from pydantic import BaseModel, Field
 
 from groww_client import GrowwAPIError, GrowwClient
 from market_calendar import classify_indian_cash_session
+from provider_registry import get_provider_statuses
 
 load_dotenv()
-app = FastAPI(title="Indian Market Intelligence API", version="1.1.0")
+app = FastAPI(title="Indian Market Intelligence API", version="1.2.0")
 
 
 class GrowwLTPRequest(BaseModel):
@@ -70,11 +71,13 @@ def root():
 
 @app.get("/health")
 def health():
-    return {
-        "status": "ok",
-        "providers": {"groww": "configured_by_environment"},
-        "mode": "read-only",
-    }
+    return {"status": "ok", "mode": "read-only"}
+
+
+@app.get("/providers")
+def providers():
+    """Report implemented provider capabilities without claiming live connectivity."""
+    return get_provider_statuses()
 
 
 @app.get("/market/india/session")
