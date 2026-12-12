@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 from groww_provider import GrowwProvider
 from market_data_contracts import ProviderResponse
-from provider_factory import ProviderNotImplementedError, get_market_data_provider
+from provider_factory import get_market_data_provider
 
 
 class MarketDataContractTests(unittest.TestCase):
@@ -46,9 +46,9 @@ class MarketDataContractTests(unittest.TestCase):
     def test_factory_returns_groww_provider(self):
         self.assertIsInstance(get_market_data_provider("GROWW"), GrowwProvider)
 
-    def test_factory_does_not_claim_fyers_exists(self):
-        with self.assertRaises(ProviderNotImplementedError):
-            get_market_data_provider("fyers")
+    def test_factory_returns_fyers_provider_after_adapter_is_added(self):
+        from fyers_provider import FyersProvider
+        self.assertIsInstance(get_market_data_provider("fyers"), FyersProvider)
 
     def test_factory_rejects_unknown_provider(self):
         with self.assertRaises(ValueError):
