@@ -134,6 +134,39 @@ class PrivateNotificationStore:
             """, (now, limit)).fetchall()
         return [dict(row) for row in rows]
 
+    def claim_due(self, limit=100, lease_seconds=300):
+        """Atomically lease a batch so concurrent admin dispatch requests cannot double-send."""
+        if not 1 <= limit <= 500 or lease_seconds < 30:
+            raise ValueError("invalid claim configuration")
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat()
+        lease_until = (now_dt + timedelta(seconds=lease_seconds)).isoformat()
+        with self._lock, closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute("""
+                SELECT id FROM private_notification_outbox
+                WHERE status IN ('QUEUED','RETRY_WAIT','NOT_CONFIGURED')
+                  AND (next_attempt_at IS NULL OR next_attempt_at<=?)
+                   OR status='SENDING' AND next_attempt_at<=?
+                ORDER BY id LIMIT ?
+            """, (now, now, limit)).fetchall()
+            ids = [row["id"] for row in rows]
+            for row_id in ids:
+                db.execute("""
+                    UPDATE private_notification_outbox
+                    SET status='SENDING',next_attempt_at=?,updated_at=?
+                    WHERE id=?
+                """, (lease_until, now, row_id))
+            db.commit()
+            if not ids:
+                return []
+            placeholders = ",".join("?" for _ in ids)
+            claimed = db.execute(
+                f"SELECT * FROM private_notification_outbox WHERE id IN ({placeholders}) ORDER BY id",
+                ids,
+            ).fetchall()
+        return [dict(row) for row in claimed]
+
     def device_delivery(self, outbox_id: int, device_id: str) -> dict | None:
         with closing(self._connect()) as db:
             row = db.execute("""
@@ -167,6 +200,8 @@ class PrivateNotificationStore:
             attempts = (row["attempts"] if row else 0) + (1 if status != "SENT" else 0)
             if status == "RETRY_WAIT":
                 next_at = (now_dt + timedelta(seconds=retry_seconds)).isoformat()
+            elif status == "NOT_CONFIGURED":
+                next_at = (now_dt + timedelta(seconds=300)).isoformat()
             else:
                 next_at = None
             db.execute("""
