@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Indian Market Intelligence API
-  version: 1.4.0
+  version: 1.5.0
   description: Read-only Groww and FYERS market data and India cash-market session clock classification. No order execution.
 servers:
   - url: https://YOUR-RENDER-SERVICE.onrender.com
@@ -125,6 +125,80 @@ paths:
           description: Provider adapter not implemented
         "502":
           description: Provider API error
+  /instruments/status:
+    get:
+      operationId: getInstrumentMasterStatus
+      summary: Get official instrument-master source status
+      responses:
+        "200":
+          description: Source freshness and loaded instrument counts
+  /instruments/search:
+    get:
+      operationId: searchInstruments
+      summary: Search instruments already loaded from official broker masters
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: provider
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [groww, fyers]
+        - name: exchange
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [NSE, BSE, MCX]
+        - name: segment
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: instrument_type
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Matching provider-specific instruments with canonical identifiers
+  /instruments/refresh:
+    post:
+      operationId: refreshInstrumentMasters
+      summary: Refresh official Groww and FYERS instrument masters
+      parameters:
+        - name: provider
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [groww, fyers, all]
+            default: all
+        - name: X-Refresh-Key
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Updated source status
+        "401":
+          description: Refresh key rejected
+        "503":
+          description: Refresh is disabled until a server-side key is configured
   /market-data/stream/status:
     get:
       operationId: getMarketStreamStatus
