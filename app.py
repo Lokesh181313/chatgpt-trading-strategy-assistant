@@ -23,13 +23,15 @@ from instrument_master import InstrumentMaster
 from scanner_engine import ScannerInputError, analyze_stock, rank_stock_setups
 from historical_data import HistoricalDataError, normalize_historical_payload
 from scan_coordinator import ScanCoordinator
+from request_control import controller_from_environment
 
 load_dotenv()
 instrument_master = InstrumentMaster()
-app = FastAPI(title="Indian Market Intelligence API", version="1.9.0")
+app = FastAPI(title="Indian Market Intelligence API", version="2.0.0")
 live_stream_service = LiveStreamService()
 live_market_store = live_stream_service.store
 scan_coordinator = ScanCoordinator(history_limit=1000)
+provider_request_controller = controller_from_environment()
 
 
 class GrowwLTPRequest(BaseModel):
@@ -227,13 +229,16 @@ def fetch_and_scan_technical_stocks(req: HistoricalScannerRequest):
     for item in req.items:
         try:
             adapter = get_market_data_provider(item.provider)
-            response = adapter.get_historical_candles(
-                exchange=item.exchange,
-                segment=item.segment,
-                symbol=item.symbol,
-                start_time=req.start_time,
-                end_time=req.end_time,
-                interval=req.interval,
+            response = provider_request_controller.call(
+                item.provider,
+                lambda: adapter.get_historical_candles(
+                    exchange=item.exchange,
+                    segment=item.segment,
+                    symbol=item.symbol,
+                    start_time=req.start_time,
+                    end_time=req.end_time,
+                    interval=req.interval,
+                ),
             )
             candles = normalize_historical_payload(item.provider, response.payload)
             if len(candles) < 55:
@@ -303,10 +308,13 @@ def scan_instrument_universe(req: UniverseScannerRequest):
         symbol = instrument["symbol"]
         try:
             adapter = get_market_data_provider(req.provider)
-            response = adapter.get_historical_candles(
-                exchange=req.exchange, segment=req.segment, symbol=symbol,
-                start_time=req.start_time, end_time=req.end_time,
-                interval=req.interval,
+            response = provider_request_controller.call(
+                req.provider,
+                lambda: adapter.get_historical_candles(
+                    exchange=req.exchange, segment=req.segment, symbol=symbol,
+                    start_time=req.start_time, end_time=req.end_time,
+                    interval=req.interval,
+                ),
             )
             candles = normalize_historical_payload(req.provider, response.payload)
             if len(candles) < 55:
