@@ -12,9 +12,9 @@ import os
 import secrets
 import sqlite3
 import time
-from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+
+import requests
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -169,42 +169,45 @@ def exchange_auth_code(auth_code, state):
 
     cipher = _fernet()
     app_id_hash = hashlib.sha256(f"{app_id}:{app_secret}".encode("utf-8")).hexdigest()
-    body = json.dumps({
+    body = {
         "grant_type": "authorization_code",
         "appIdHash": app_id_hash,
         "code": auth_code,
-    }).encode("utf-8")
-    request = Request(
-        TOKEN_URL,
-        data=body,
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
-        method="POST",
-    )
+    }
+    # FYERS' edge protection may reject urllib's default Python-urllib User-Agent.
+    # Use requests (also used by the official FYERS Python SDK) and a normal UA.
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/131.0.0.0 Safari/537.36"
+        ),
+    }
     try:
-        with urlopen(request, timeout=15) as response:
-            raw_body = response.read()
-            payload = json.loads(raw_body.decode("utf-8"))
-    except HTTPError as exc:
-        try:
-            raw_error = exc.read(4096).decode("utf-8", errors="replace")
-            error_payload = json.loads(raw_error)
-        except (ValueError, OSError):
-            error_payload = None
-        diagnostic = _provider_error_message(error_payload, auth_code)
+        response = requests.post(TOKEN_URL, json=body, headers=headers, timeout=20)
+    except requests.exceptions.Timeout:
+        raise FyersAuthError("FYERS token endpoint timed out. Try again later.") from None
+    except requests.exceptions.RequestException as exc:
         raise FyersAuthError(
-            f"FYERS token endpoint returned HTTP {exc.code}: {diagnostic}"
+            f"Could not reach FYERS token endpoint ({type(exc).__name__}). Check service network/DNS."
         ) from None
-    except URLError as exc:
-        reason_type = type(exc.reason).__name__ if exc.reason is not None else "Unknown"
+
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = None
+
+    if not response.ok:
+        diagnostic = _provider_error_message(payload, auth_code)
+        # Do not include raw HTML or request/response headers; they may contain sensitive data.
         raise FyersAuthError(
-            f"Could not reach FYERS token endpoint ({reason_type}). Check service network/DNS."
-        ) from None
-    except (TimeoutError, OSError) as exc:
-        raise FyersAuthError(
-            f"FYERS token endpoint connection failed ({type(exc).__name__})."
-        ) from None
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        raise FyersAuthError("FYERS token endpoint returned an invalid JSON response.") from None
+            f"FYERS token endpoint returned HTTP {response.status_code}: {diagnostic}"
+        )
+
+    if not isinstance(payload, dict):
+        raise FyersAuthError("FYERS token endpoint returned an invalid JSON response.")
 
     token = payload.get("access_token") if isinstance(payload, dict) else None
     if not token or payload.get("s") != "ok":
