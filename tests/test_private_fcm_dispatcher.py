@@ -33,6 +33,19 @@ class PrivateFCMDispatcherTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_rejects_service_account_from_different_project(self):
+        class Alerts:
+            def get_alert_by_fingerprint(self, fingerprint):
+                return None
+
+        dispatcher = PrivateFCMDispatcher(
+            Alerts(), self.devices,
+            service_account_json='{"project_id":"wrong-project"}',
+            project_id="expected-project",
+        )
+        with self.assertRaises(RuntimeError):
+            dispatcher._credentials()
+
     def test_sends_only_to_tokens_owned_by_subscribed_user(self):
         self.devices.register("user-A", "android-device-1", "android", "A" * 80)
         self.devices.register("user-B", "android-device-2", "android", "B" * 80)
