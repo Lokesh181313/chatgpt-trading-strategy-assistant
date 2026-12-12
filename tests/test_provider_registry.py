@@ -4,6 +4,19 @@ from provider_registry import get_provider_statuses
 
 
 class ProviderRegistryTests(unittest.TestCase):
+    def test_fyers_is_default_primary_market_data_provider(self):
+        result = get_provider_statuses({})
+        self.assertEqual(result["selected_provider"], "fyers")
+        self.assertEqual(result["mode"], "READ_ONLY")
+
+    def test_primary_market_data_provider_can_be_overridden(self):
+        result = get_provider_statuses({"PRIMARY_MARKET_DATA_PROVIDER": "groww"})
+        self.assertEqual(result["selected_provider"], "groww")
+
+    def test_invalid_primary_market_data_provider_is_not_selected(self):
+        result = get_provider_statuses({"PRIMARY_MARKET_DATA_PROVIDER": "unknown"})
+        self.assertIsNone(result["selected_provider"])
+
     def test_groww_is_implemented_but_connection_is_not_assumed(self):
         result = get_provider_statuses({"GROWW_ACCESS_TOKEN": "dummy"})
         groww = result["providers"]["groww"]
