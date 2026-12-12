@@ -1,0 +1,124 @@
+"""Optional SDK-backed streaming adapters; start only after user configuration."""
+from __future__ import annotations
+
+import os
+from threading import Thread
+from typing import Callable
+
+
+class StreamingConfigurationError(RuntimeError):
+    pass
+
+
+class FyersDataStream:
+    """FYERS Data WebSocket wrapper. Callback receives provider-native messages."""
+
+    def __init__(self, on_message: Callable[[dict], None], on_status=None):
+        self.on_message = on_message
+        self.on_status = on_status or (lambda *_: None)
+        self._socket = None
+        self._thread = None
+
+    def start(self, symbols: list[str], mode: str = "SymbolUpdate"):
+        client_id = os.getenv("FYERS_CLIENT_ID")
+        token = os.getenv("FYERS_ACCESS_TOKEN")
+        if not client_id or not token:
+            raise StreamingConfigurationError(
+                "FYERS_CLIENT_ID and FYERS_ACCESS_TOKEN are required."
+            )
+        if not symbols or len(symbols) > 5000:
+            raise ValueError("FYERS subscription must contain 1 to 5000 symbols.")
+        if mode not in {"SymbolUpdate", "DepthUpdate"}:
+            raise ValueError("Unsupported FYERS stream mode.")
+        try:
+            from fyers_apiv3.FyersWebsocket import data_ws
+        except ImportError as exc:
+            raise StreamingConfigurationError(
+                "Install fyers-apiv3 to enable FYERS streaming."
+            ) from exc
+
+        def on_connect():
+            self._socket.subscribe(symbols=symbols, data_type=mode)
+            self.on_status("CONNECTED", "FYERS data socket connected")
+
+        def on_message(message):
+            if isinstance(message, dict):
+                self.on_message(message)
+
+        def on_error(error):
+            self.on_status("ERROR", "FYERS data socket reported an error")
+
+        def on_close(message):
+            self.on_status("DISCONNECTED", "FYERS data socket closed")
+
+        self._socket = data_ws.FyersDataSocket(
+            access_token=f"{client_id}:{token}",
+            log_path="",
+            litemode=(mode == "SymbolUpdate" and False),
+            write_to_file=False,
+            reconnect=True,
+            on_connect=on_connect,
+            on_close=on_close,
+            on_error=on_error,
+            on_message=on_message,
+            reconnect_retry=10,
+        )
+        self._thread = Thread(target=self._socket.connect, daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        # The SDK manages its own connection lifecycle; no private socket internals used.
+        self.on_status("STOP_REQUESTED", "FYERS stop requested; SDK close support must be verified")
+
+
+class GrowwDataStream:
+    """Groww Feed wrapper. Instrument entries require exchange tokens from its master."""
+
+    def __init__(self, on_message: Callable[[dict], None], on_status=None):
+        self.on_message = on_message
+        self.on_status = on_status or (lambda *_: None)
+        self._feed = None
+        self._thread = None
+
+    def start(self, instruments: list[dict], feed_type: str = "ltp"):
+        token = os.getenv("GROWW_ACCESS_TOKEN")
+        if not token:
+            raise StreamingConfigurationError("GROWW_ACCESS_TOKEN is required.")
+        if not instruments or len(instruments) > 1000:
+            raise ValueError("Groww subscription must contain 1 to 1000 instruments.")
+        if feed_type not in {"ltp", "market_depth", "index_value"}:
+            raise ValueError("Unsupported Groww feed type.")
+        try:
+            from growwapi import GrowwAPI, GrowwFeed
+        except ImportError as exc:
+            raise StreamingConfigurationError(
+                "Install growwapi to enable Groww streaming."
+            ) from exc
+
+        api = GrowwAPI(token)
+        self._feed = GrowwFeed(api)
+
+        def on_data_received(meta):
+            try:
+                if feed_type == "ltp":
+                    payload = self._feed.get_ltp()
+                elif feed_type == "market_depth":
+                    payload = self._feed.get_market_depth()
+                else:
+                    payload = self._feed.get_index_value()
+                self.on_message({"metadata": meta, "data": payload, "feed_type": feed_type})
+            except Exception:
+                self.on_status("ERROR", "Groww feed callback could not read latest data")
+
+        subscribe = {
+            "ltp": self._feed.subscribe_ltp,
+            "market_depth": self._feed.subscribe_market_depth,
+            "index_value": self._feed.subscribe_index_value,
+        }[feed_type]
+        subscribe(instruments, on_data_received=on_data_received)
+        self.on_status("CONNECTING", "Groww feed subscription requested")
+        self._thread = Thread(target=self._feed.consume, daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self.on_status("STOP_REQUESTED", "Use the matching Groww unsubscribe method before stopping the feed")
