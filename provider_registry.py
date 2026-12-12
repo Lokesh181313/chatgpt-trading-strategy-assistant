@@ -21,7 +21,7 @@ _PROVIDER_DEFINITIONS = {
     },
     "fyers": {
         "integration_status": "IMPLEMENTED",
-        "credential_env": ("FYERS_CLIENT_ID", "FYERS_ACCESS_TOKEN"),
+        "credential_env": ("FYERS_CLIENT_ID", "FYERS_APP_SECRET", "FYERS_REDIRECT_URI"),
         "capabilities": {
             "ltp_quote_snapshot": "IMPLEMENTED",
             "ohlc_quote_snapshot": "IMPLEMENTED",
@@ -52,11 +52,21 @@ def get_provider_statuses(environ: Mapping[str, str] | None = None) -> dict:
         else:
             connection_status = "CREDENTIALS_NOT_CONFIGURED"
 
+        auth_details = None
+        if name == "fyers":
+            from fyers_auth import configuration_status
+            auth_details = configuration_status()
+            if configured and not auth_details["stored_access_token"]:
+                connection_status = "AUTH_REQUIRED"
+            elif configured and auth_details["stored_access_token"]:
+                connection_status = "TOKEN_READY_NOT_CONNECTION_VERIFIED"
+
         providers[name] = {
             "integration_status": definition["integration_status"],
             "credentials_configured": configured,
             "required_environment_variables": list(required_env),
             "connection_status": connection_status,
+            "authentication": auth_details,
             "account_permissions": "NOT_VERIFIED",
             "capabilities": dict(definition["capabilities"]),
         }
