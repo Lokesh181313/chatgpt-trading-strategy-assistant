@@ -13,7 +13,7 @@ _PROVIDER_DEFINITIONS = {
             "ltp": "IMPLEMENTED",
             "ohlc_quote_snapshot": "IMPLEMENTED",
             "historical_candles": "IMPLEMENTED",
-            "market_depth": "NOT_IMPLEMENTED",
+            "market_depth": "IMPLEMENTED_VIA_FEED_ADAPTER_PENDING_ACCOUNT_VERIFICATION",
             "tick_by_tick": "NOT_IMPLEMENTED",
             "streaming_feed": "IMPLEMENTED_ADAPTER_PENDING_ACCOUNT_VERIFICATION",
             "order_execution": "DISABLED",
@@ -26,9 +26,9 @@ _PROVIDER_DEFINITIONS = {
             "ltp_quote_snapshot": "IMPLEMENTED",
             "ohlc_quote_snapshot": "IMPLEMENTED",
             "historical_candles": "IMPLEMENTED",
-            "market_depth": "NOT_IMPLEMENTED",
+            "market_depth": "IMPLEMENTED_VIA_FEED_ADAPTER_PENDING_ACCOUNT_VERIFICATION",
             "tick_by_tick": "NOT_IMPLEMENTED",
-            "streaming_websocket": "NOT_IMPLEMENTED",
+            "streaming_websocket": "IMPLEMENTED_ADAPTER_PENDING_ACCOUNT_VERIFICATION",
             "order_execution": "DISABLED",
         },
     },
@@ -68,6 +68,6 @@ def get_provider_statuses(environ: Mapping[str, str] | None = None) -> dict:
         "disclaimer": (
             "Implemented endpoints do not guarantee account-plan permission, "
             "live connectivity, market-data entitlement, or real-time delivery. "
-            "WebSocket streaming and order execution are not implemented."
+            "Streaming adapters are implemented but not yet verified against live account credentials. Tick-by-tick and order execution remain disabled."
         ),
     }
