@@ -291,7 +291,8 @@ def fyers_authentication_callback(
     try:
         result = exchange_fyers_auth_code(auth_code, state)
     except FyersAuthError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        # Token exchange failures are upstream failures, not malformed API requests.
+        raise HTTPException(status_code=502, detail=str(exc)) from None
     return HTMLResponse(
         "<html><body><h2>FYERS connected</h2>"
         "<p>Your access token was stored securely. You can close this page.</p>"
