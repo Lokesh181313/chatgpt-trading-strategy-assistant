@@ -344,9 +344,9 @@ class InstrumentMaster:
         with self._lock:
             sources = list(self._records.items())
         for source, records in sources:
-            if provider and not source.lower().startswith(provider.lower()):
-                continue
             for item in records.values():
+                if provider and (item.provider or "").lower() != provider.lower():
+                    continue
                 if exchange and item.exchange != exchange.upper():
                     continue
                 if segment and item.segment != segment.upper():
