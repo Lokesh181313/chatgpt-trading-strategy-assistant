@@ -60,8 +60,27 @@ class FyersClient:
             with urlopen(request, timeout=self.timeout) as response:
                 payload = json.loads(response.read().decode("utf-8"))
         except HTTPError as exc:
-            # Do not echo response bodies: they may contain account-specific data.
-            raise FyersAPIError(f"FYERS HTTP {exc.code} response.") from exc
+            # Surface only the upstream JSON error code/message; never expose headers,
+            # credentials, tokens, or raw HTML/error bodies.
+            detail = f"FYERS HTTP {exc.code} response."
+            try:
+                raw_error = exc.read(8192).decode("utf-8", errors="replace")
+                error_payload = json.loads(raw_error)
+                if isinstance(error_payload, dict):
+                    code = error_payload.get("code")
+                    message = error_payload.get("message")
+                    if isinstance(message, str):
+                        message = " ".join(message.split())[:240]
+                        # Avoid reflecting credential-like strings from upstream text.
+                        import re
+                        message = re.sub(r"(?i)(access[_ -]?token|authorization|app[_ -]?secret)\\s*[:=]\\s*\\S+", r"\\1=[REDACTED]", message)
+                        if message:
+                            detail += f" FYERS code={code}: {message}" if code is not None else f" FYERS: {message}"
+                    elif code is not None:
+                        detail += f" FYERS code={code}."
+            except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+                pass
+            raise FyersAPIError(detail) from exc
         except (URLError, TimeoutError) as exc:
             raise FyersAPIError("Unable to reach FYERS market-data API.") from exc
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
