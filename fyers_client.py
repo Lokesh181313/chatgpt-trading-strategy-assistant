@@ -33,7 +33,12 @@ class FyersAPIError(RuntimeError):
 class FyersClient:
     def __init__(self, client_id=None, access_token=None, timeout=10):
         self.client_id = client_id or os.getenv("FYERS_CLIENT_ID")
-        self.access_token = access_token or os.getenv("FYERS_ACCESS_TOKEN")
+        if access_token:
+            self.access_token = access_token
+        else:
+            # Prefer the encrypted OAuth token; retain the legacy env fallback for migration.
+            from fyers_auth import get_access_token
+            self.access_token = get_access_token()
         self.timeout = timeout
 
     def _get(self, path: str, params: dict) -> dict:
