@@ -36,7 +36,7 @@ class FCMDispatcherTests(unittest.TestCase):
         response = Mock()
         post.return_value = response
         dispatcher = FCMTopicDispatcher(
-            FakeAlertStore(), '{"type":"service_account"}', "project-123", "market-alerts",
+            FakeAlertStore(), '{"type":"service_account"}', "project-123", "market-alerts", broadcast_ack=True,
             credentials_factory=lambda info: FakeCredentials(),
             http_post=post,
         )
