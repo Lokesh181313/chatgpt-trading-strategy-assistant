@@ -151,7 +151,7 @@ The scanner deliberately evaluates only the candles supplied by the caller. It d
 
 ### Automatic rotating scanner and scan history
 
-`POST /scanner/universe/rotate` automatically selects the next page of the filtered official instrument master; the caller no longer supplies an offset. The cursor advances in bounded batches and wraps to the beginning after the last page. `GET /scanner/history` returns recent per-symbol historical scan records and `GET /scanner/rotation/status` exposes cursor and history status. Duplicate symbols within one scan batch are suppressed. The coordinator currently stores cursors and up to 1,000 history records in process memory only: state resets on restart and is not shared across multiple workers or replicas. Use one worker until persistent shared storage is added. This remains request-triggered historical scanning, not an always-running scheduler or live alert service.
+`POST /scanner/universe/rotate` automatically selects the next page of the filtered official instrument master; the caller no longer supplies an offset. The cursor advances in bounded batches and wraps to the beginning after the last page. `GET /scanner/history` returns recent per-symbol historical scan records and `GET /scanner/rotation/status` exposes cursor and history status. Duplicate symbols within one scan batch are suppressed. The coordinator stores cursors and up to 1,000 history records in SQLite. Configure `SCAN_STATE_DB` on a persistent mounted disk to survive host restarts. This remains request-triggered historical scanning, not an always-running scheduler or live alert service.
 
 
 ## Scanner reliability and state
@@ -168,3 +168,10 @@ The service includes an opt-in scheduled historical scanner worker. It is **disa
 FastAPI lifespan starts and stops the worker. Shutdown waits up to `BACKGROUND_SCANNER_SHUTDOWN_TIMEOUT_SECONDS`; if a broker request is still running, status reports `STOPPING` rather than claiming a clean stop. Errors are recorded by exception type only, not raw messages that could contain account details. The worker continues after an individual scan failure and retries at the next scheduled cycle; provider-level transient retries remain bounded by the request controller.
 
 **Deployment safety:** do not enable the worker until instrument masters, provider credentials/entitlements, broker quotas, persistent-disk configuration and historical request behavior are verified. Run exactly one Uvicorn worker/one service instance while using this in-process scheduler; multiple replicas would each start their own scheduled worker. SQLite is suitable for a single host with a persistent mounted disk, not as a cross-host shared database. The worker is request-triggered historical scanning on a schedule, not a continuous tick stream, full-universe scan in one cycle, or a guarantee of alerts before market moves. Notifications are not implemented.
+
+
+## Technical scan alerts
+
+Every rotating historical-universe scan evaluates its eligible BUY_WATCH / SELL_WATCH results and records deduplicated review alerts in a separate SQLite database. Configure `SCAN_ALERTS_DB` to a persistent-disk path if alerts must survive service restarts. Alerts use the scanner's confluence score (60–79 MEDIUM; 80–100 HIGH); this score is not a probability or win rate. Duplicate events are suppressed using provider, symbol, signal and completed-candle timestamp. A new completed candle can create a new event. Retention is bounded (default 2,000 records).
+
+`GET /scanner/alerts?limit=100&provider=fyers&severity=HIGH` returns the alert records and their evidence. Alerts are explicitly marked `HISTORICAL` and `REVIEW_REQUIRED`: they are generated from historical candle scans, not validated live ticks. They require manual confirmation and do not constitute entry instructions. Notification delivery (push, SMS, email or browser) is not implemented; the endpoint only exposes stored events. No automatic order is placed.
