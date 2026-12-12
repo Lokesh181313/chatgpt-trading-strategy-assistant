@@ -27,12 +27,14 @@ from historical_data import HistoricalDataError, normalize_historical_payload
 from scan_coordinator import ScanCoordinator
 from request_control import controller_from_environment
 from background_scan_worker import BackgroundScanWorker
+from scan_alerts import ScanAlertStore
 
 load_dotenv()
 instrument_master = InstrumentMaster()
 live_stream_service = LiveStreamService()
 live_market_store = live_stream_service.store
 scan_coordinator = ScanCoordinator(history_limit=1000)
+scan_alert_store = ScanAlertStore(os.getenv('SCAN_ALERTS_DB', './data/scan_alerts.sqlite3'))
 provider_request_controller = controller_from_environment()
 background_scan_worker = None
 background_scan_boot_status = {
@@ -454,12 +456,15 @@ def scan_next_universe_page(req: RotatingUniverseScannerRequest):
         history = scan_coordinator.record(
             key, result.get("all_results", []), result.get("errors", [])
         )
+        alert_summary = scan_alert_store.record_scan_results(
+            req.provider, result.get("all_results", [])
+        )
         result["rotation"] = {
             **page, "total_instruments": first_page["total"],
             "batch_size": page["limit"], "automatically_selected": True,
         }
         result["scan_history"] = history
-        result["data_note"] += " Rotation cursor and scan history are held in this process only and reset on restart; use one application worker until durable shared storage is implemented."
+        result["scan_alerts"] = alert_summary
         return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -475,6 +480,25 @@ def get_scanner_history(limit: int = 100, provider: Literal["groww", "fyers"] | 
     if key_prefix:
         records = [item for item in records if item["scan_key"].startswith(key_prefix)]
     return {"records": records[:limit], "status": scan_coordinator.status()}
+
+
+@app.get("/scanner/alerts")
+def get_scan_alerts(
+    limit: int = 100,
+    provider: Literal["groww", "fyers"] | None = None,
+    severity: Literal["MEDIUM", "HIGH"] | None = None,
+):
+    """Return persistent deduplicated technical scan alerts requiring manual review."""
+    try:
+        return {
+            "alerts": scan_alert_store.list_alerts(
+                limit=limit, provider=provider, severity=severity
+            ),
+            "notification_delivery": "NOT_CONFIGURED",
+            "note": "These alerts are based on historical scan candles, require manual confirmation, and are not live trade instructions.",
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/scanner/rotation/status")
