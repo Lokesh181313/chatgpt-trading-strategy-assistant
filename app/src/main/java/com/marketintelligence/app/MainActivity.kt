@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -45,13 +44,18 @@ class MainActivity : Activity() {
         setPadding(40, 48, 40, 32)
     }
 
+    private fun addText(parent: LinearLayout, value: String, size: Float = 14f) {
+        parent.addView(TextView(this).apply {
+            text = value
+            textSize = size
+            setPadding(0, 8, 0, 8)
+        })
+    }
+
     private fun showLogin() {
         root = newRoot()
-        root.addView(TextView(this).apply { text = "Market Intelligence"; textSize = 26f })
-        root.addView(TextView(this).apply {
-            text = "Sign in with your Firebase account to register this phone for private market alerts."
-            textSize = 15f
-        })
+        addText(root, "Market Intelligence", 26f)
+        addText(root, "Sign in with your Firebase account to register this phone for private market alerts.", 15f)
         email = EditText(this).apply { hint = "Email"; inputType = 33 }
         password = EditText(this).apply { hint = "Password"; inputType = 129 }
         status = TextView(this).apply { text = "Sign in to continue."; textSize = 14f }
@@ -119,15 +123,9 @@ class MainActivity : Activity() {
 
     private fun showDashboard(message: String) {
         root = newRoot()
-        root.addView(TextView(this).apply { text = "Market Intelligence"; textSize = 26f })
-        root.addView(TextView(this).apply {
-            text = "Private device alerts are enabled for this phone."
-            textSize = 15f
-        })
-        root.addView(TextView(this).apply {
-            text = message
-            textSize = 14f
-        })
+        addText(root, "Market Intelligence", 26f)
+        addText(root, "Private device alerts are enabled for this phone.", 15f)
+        addText(root, message)
         status = TextView(this).apply {
             text = "Choose a section to load the latest saved scan records and technical alerts."
             textSize = 14f
@@ -165,12 +163,12 @@ class MainActivity : Activity() {
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                 val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
-                if (code in 200..299) Pair(true, body) else Pair(false, "HTTP $code: $body")
+                if (code in 200..299) Pair(true, body) else Pair(false, "HTTP $code")
             } catch (e: Exception) {
                 Pair(false, "Could not load data: ${e.javaClass.simpleName}")
             }
             runOnUiThread {
-                status.text = if (result.first) "$title\n\n${formatSummary(title, result.second)}"
+                status.text = if (result.first) formatSummary(title, result.second)
                     else "$title unavailable\n${result.second}"
             }
         }
@@ -179,14 +177,43 @@ class MainActivity : Activity() {
     private fun formatSummary(title: String, body: String): String {
         return try {
             val json = JSONObject(body)
+            val output = StringBuilder()
             if (title == "Scanner history") {
                 val records = json.optJSONArray("records")
-                "Saved scan records: ${records?.length() ?: 0}\n\n" + body.take(5000)
+                val count = records?.length() ?: 0
+                output.append("SCANNER HISTORY\nSaved records: $count\n\n")
+                if (count == 0) {
+                    output.append("No scan records yet. Run a rotating universe scan from the backend before checking this section again.")
+                } else {
+                    for (i in 0 until count) {
+                        val item = records!!.optJSONObject(i) ?: continue
+                        output.append("${item.optString("symbol", "Unknown")}  •  ${item.optString("action", "N/A")}\n")
+                        output.append("Provider: ${item.optString("provider", "N/A")}  |  Score: ${item.opt("confluence_score") ?: "N/A"}\n")
+                        output.append("Close: ${item.opt("close") ?: "N/A"}\n")
+                        output.append("Scanned: ${item.optString("scanned_at", "N/A")}\n\n")
+                    }
+                }
             } else {
                 val alerts = json.optJSONArray("alerts")
-                "Saved technical alerts: ${alerts?.length() ?: 0}\n\n" + body.take(5000)
+                val count = alerts?.length() ?: 0
+                output.append("TECHNICAL SCAN ALERTS\nSaved alerts: $count\n\n")
+                if (count == 0) {
+                    output.append("No technical alerts yet. Alerts are created only when a historical scan produces a qualifying BUY_WATCH or SELL_WATCH result.")
+                } else {
+                    for (i in 0 until count) {
+                        val item = alerts!!.optJSONObject(i) ?: continue
+                        output.append("${item.optString("symbol", "Unknown")}  •  ${item.optString("signal", "N/A")}\n")
+                        output.append("Severity: ${item.optString("severity", "N/A")}  |  Score: ${item.opt("score") ?: "N/A"}\n")
+                        output.append("Provider: ${item.optString("provider", "N/A")}  |  Status: ${item.optString("status", "REVIEW_REQUIRED")}\n")
+                        output.append("As of: ${item.optString("as_of", "N/A")}\n\n")
+                    }
+                }
+                output.append("\nNote: Historical screening alerts require manual review; they are not live trade instructions.")
             }
-        } catch (_: Exception) { body.take(5000) }
+            output.toString()
+        } catch (_: Exception) {
+            "Could not read the server response. Please refresh and try again."
+        }
     }
 
     private fun createNotificationChannel() {
