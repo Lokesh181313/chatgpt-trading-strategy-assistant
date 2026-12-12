@@ -14,7 +14,10 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        val backendUrl = providers.gradleProperty("API_BASE_URL").orElse("").get()
+        buildConfigField("String", "API_BASE_URL", "\"$backendUrl\"")
     }
+    buildFeatures { buildConfig = true }
 }
 
 dependencies {
