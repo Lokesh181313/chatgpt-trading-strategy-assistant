@@ -118,8 +118,8 @@ class InstrumentMasterTests(unittest.TestCase):
             "segment": "CASH", "isin": "INE002A01018"
         })
         raw_csv = (
-            "exchange,exchange_token,trading_symbol,groww_symbol,name,instrument_type,segment,isin,lot_size,tick_size\\n"
-            "NSE,2885,RELIANCE,NSE-RELIANCE,Reliance Industries,EQ,CASH,INE002A01018,1,0.05\\n"
+            "exchange,exchange_token,trading_symbol,groww_symbol,name,instrument_type,segment,isin,lot_size,tick_size\n"
+            "NSE,2885,RELIANCE,NSE-RELIANCE,Reliance Industries,EQ,CASH,INE002A01018,1,0.05\n"
         )
         fetched = "2026-12-12T00:00:00+00:00"
         first._save_cache("GROWW", raw_csv)
