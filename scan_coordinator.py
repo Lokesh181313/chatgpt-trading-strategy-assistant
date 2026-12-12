@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import sqlite3
 from datetime import datetime, timezone
+from contextlib import closing
 from pathlib import Path
 from threading import RLock
 from typing import Any
@@ -19,7 +20,7 @@ class ScanCoordinator:
         )
         Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = RLock()
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS scan_cursors (
                     scan_key TEXT PRIMARY KEY,
