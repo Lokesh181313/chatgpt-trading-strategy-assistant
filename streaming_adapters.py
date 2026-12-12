@@ -43,6 +43,7 @@ class FyersDataStream:
         def on_connect():
             self._socket.subscribe(symbols=symbols, data_type=mode)
             self.on_status("CONNECTED", "FYERS data socket connected")
+            self._socket.keep_running()
 
         def on_message(message):
             if isinstance(message, dict):
