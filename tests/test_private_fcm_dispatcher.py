@@ -54,7 +54,7 @@ class PrivateFCMDispatcherTests(unittest.TestCase):
         dispatcher = PrivateFCMDispatcher(
             Alerts(), self.devices, http_post=post,
             credentials_factory=lambda _: FakeCredentials(),
-            service_account_json='{"client_email":"x","private_key":"y"}',
+            service_account_json='{"project_id":"demo-project","client_email":"x","private_key":"y"}',
             project_id="demo-project",
         )
         self.store.update_preferences("user-A", True, "HIGH", ["RELIANCE"])
@@ -90,7 +90,7 @@ class PrivateFCMDispatcherTests(unittest.TestCase):
         dispatcher = PrivateFCMDispatcher(
             Alerts(), self.devices, http_post=post,
             credentials_factory=lambda _: FakeCredentials(),
-            service_account_json='{"client_email":"x","private_key":"y"}',
+            service_account_json='{"project_id":"demo-project","client_email":"x","private_key":"y"}',
             project_id="demo-project",
         )
         result = dispatcher.dispatch(row, self.store)
