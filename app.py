@@ -3,6 +3,8 @@
 This service never places, modifies, or cancels orders.
 """
 from collections import defaultdict
+from contextlib import asynccontextmanager
+import json
 from datetime import datetime
 import hmac
 import os
@@ -24,14 +26,55 @@ from scanner_engine import ScannerInputError, analyze_stock, rank_stock_setups
 from historical_data import HistoricalDataError, normalize_historical_payload
 from scan_coordinator import ScanCoordinator
 from request_control import controller_from_environment
+from background_scan_worker import BackgroundScanWorker
 
 load_dotenv()
 instrument_master = InstrumentMaster()
-app = FastAPI(title="Indian Market Intelligence API", version="2.0.0")
 live_stream_service = LiveStreamService()
 live_market_store = live_stream_service.store
 scan_coordinator = ScanCoordinator(history_limit=1000)
 provider_request_controller = controller_from_environment()
+background_scan_worker = None
+background_scan_boot_status = {
+    "state": "DISABLED", "enabled": False,
+    "note": "Set BACKGROUND_SCANNER_ENABLED=true and provide BACKGROUND_SCANNER_CONFIG to enable scheduled scans.",
+}
+
+
+@asynccontextmanager
+async def lifespan(application):
+    global background_scan_worker, background_scan_boot_status
+    enabled = os.getenv("BACKGROUND_SCANNER_ENABLED", "false").strip().lower() == "true"
+    if enabled:
+        try:
+            raw_config = os.getenv("BACKGROUND_SCANNER_CONFIG", "")
+            if not raw_config:
+                raise ValueError("BACKGROUND_SCANNER_CONFIG is required when worker is enabled.")
+            config = RotatingUniverseScannerRequest(**json.loads(raw_config))
+            interval = float(os.getenv("BACKGROUND_SCANNER_INTERVAL_SECONDS", "300"))
+            background_scan_worker = BackgroundScanWorker(
+                callback=lambda: scan_next_universe_page(config),
+                interval_seconds=interval,
+                shutdown_timeout_seconds=float(os.getenv("BACKGROUND_SCANNER_SHUTDOWN_TIMEOUT_SECONDS", "10")),
+            )
+            background_scan_boot_status = background_scan_worker.start()
+        except Exception as exc:
+            background_scan_worker = None
+            background_scan_boot_status = {
+                "state": "CONFIG_ERROR", "enabled": False,
+                "error_type": type(exc).__name__,
+            }
+    try:
+        yield
+    finally:
+        if background_scan_worker is not None:
+            background_scan_boot_status = background_scan_worker.stop()
+
+
+app = FastAPI(
+    title="Indian Market Intelligence API", version="2.1.0",
+    lifespan=lifespan,
+)
 
 
 class GrowwLTPRequest(BaseModel):
@@ -165,7 +208,22 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "mode": "read-only"}
+    return {
+        "status": "ok", "mode": "read-only",
+        "background_scanner": get_background_scan_status(),
+    }
+
+
+def get_background_scan_status():
+    if background_scan_worker is not None:
+        return background_scan_worker.status()
+    return dict(background_scan_boot_status)
+
+
+@app.get("/scanner/worker/status")
+def scanner_worker_status():
+    """Report optional scheduler state; STOPPED/DISABLED is not active monitoring."""
+    return get_background_scan_status()
 
 
 @app.get("/providers")
