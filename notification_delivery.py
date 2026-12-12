@@ -102,7 +102,7 @@ class NotificationDeliveryStore:
             if not fingerprint:
                 continue
             for channel in channels:
-                rows.append((fingerprint, channel, "NOT_CONFIGURED", now, now))
+                rows.append((fingerprint, channel, "QUEUED", now, now))
         inserted = 0
         with self._lock, closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
