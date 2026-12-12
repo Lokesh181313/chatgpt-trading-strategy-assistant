@@ -8,6 +8,7 @@ A FastAPI backend that currently connects to Groww for read-only market data and
 - Groww historical candles
 - Existing session tagging and session high/low calculations
 - India cash-market session clock classification in Asia/Kolkata
+- Broker capability/status endpoint that distinguishes implemented integrations from unverified account permissions and live connectivity
 - Read-only integration: no order placement, modification, or cancellation
 
 ## India market session endpoint
@@ -17,6 +18,10 @@ A FastAPI backend that currently connects to Groww for read-only market data and
 The endpoint converts the supplied timezone-aware timestamp to India time and classifies the clock window as pre-open, regular session, post-close, weekend, or outside the cash-session windows.
 
 **Important:** This is a clock-window classification only. It does not confirm exchange operation on a date. Exchange holidays and special sessions must be checked against an authoritative exchange calendar before any live alert or trading decision relies on market-open status.
+
+## Provider status
+
+`GET /providers` reports the integration state and implemented endpoint coverage for Groww and FYERS. A configured credential is not proof of a successful connection or account entitlement. Provider permissions are marked `NOT_VERIFIED` until an authenticated capability check is implemented. FYERS is currently listed as `NOT_IMPLEMENTED`. Order execution is disabled for all providers.
 
 ## Configuration
 
@@ -51,6 +56,7 @@ uvicorn app:app --reload
 | GET | `/` | Service status |
 | GET | `/health` | Health check |
 | GET | `/market/india/session` | India cash-market clock-window classification |
+| GET | `/providers` | Broker integration, credential-configuration and capability status |
 | POST | `/groww/ltp` | Groww last-traded prices |
 | POST | `/groww/ohlc` | Groww current-session OHLC |
 | POST | `/groww/historical-candles` | Groww historical candles |
