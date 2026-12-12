@@ -15,9 +15,11 @@ from fyers_client import FyersAPIError
 from market_calendar import classify_indian_cash_session
 from provider_registry import get_provider_statuses
 from provider_factory import get_market_data_provider, ProviderNotImplementedError
+from live_market import LiveMarketStore
 
 load_dotenv()
-app = FastAPI(title="Indian Market Intelligence API", version="1.3.0")
+app = FastAPI(title="Indian Market Intelligence API", version="1.4.0")
+live_market_store = LiveMarketStore()
 
 
 class GrowwLTPRequest(BaseModel):
@@ -94,6 +96,26 @@ def health():
 def providers():
     """Report implemented provider capabilities without claiming live connectivity."""
     return get_provider_statuses()
+
+
+@app.get("/market-data/stream/status")
+def market_stream_status():
+    """Report stream-store state; does not imply an upstream broker connection."""
+    return live_market_store.status()
+
+
+@app.get("/market-data/stream/latest")
+def market_stream_latest(symbol: str | None = None):
+    """Return latest normalized tick(s) received by this process, if any."""
+    return {"data": live_market_store.latest(symbol)}
+
+
+@app.get("/market-data/stream/alerts")
+def market_stream_alerts(limit: int = 50):
+    """Return locally generated price-threshold alerts; not forecasts."""
+    if limit < 1 or limit > 200:
+        raise HTTPException(status_code=400, detail="limit must be between 1 and 200")
+    return {"alerts": live_market_store.alerts(limit)}
 
 
 @app.get("/market/india/session")
