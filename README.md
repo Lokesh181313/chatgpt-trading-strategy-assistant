@@ -23,7 +23,7 @@ The endpoint converts the supplied timezone-aware timestamp to India time and cl
 
 ## Provider status
 
-`GET /providers` reports the integration state and implemented endpoint coverage for Groww and FYERS. A configured credential is not proof of a successful connection or account entitlement. Provider permissions are marked `NOT_VERIFIED` until an authenticated capability check is implemented. FYERS REST quote snapshots and historical candles are implemented, but credentials, account permissions and connectivity remain unverified. FYERS streaming WebSocket, market depth and tick-by-tick ingestion are not implemented. Order execution is disabled for all providers.
+`GET /providers` reports the integration state and implemented endpoint coverage for Groww and FYERS. A configured credential is not proof of a successful connection or account entitlement. Provider permissions are marked `NOT_VERIFIED` until an authenticated capability check is implemented. FYERS REST quote snapshots and historical candles are implemented, but credentials, account permissions and connectivity remain unverified. FYERS streaming WebSocket, market depth and tick-by-tick ingestion are not implemented. The quote snapshot contains LTP and OHLC-related fields; it is not a persistent live stream. Order execution is disabled for all providers.
 
 ## Configuration
 
@@ -61,7 +61,7 @@ uvicorn app:app --reload
 | GET | `/health` | Health check |
 | GET | `/market/india/session` | India cash-market clock-window classification |
 | GET | `/providers` | Broker integration, credential-configuration and capability status |
-| POST | `/market-data/{provider}/ltp` | Provider-neutral LTP envelope (`groww` currently implemented) |
+| POST | `/market-data/{provider}/ltp` | Provider-neutral LTP envelope (`groww` and `fyers` REST adapters implemented) |
 | POST | `/market-data/{provider}/ohlc` | Provider-neutral OHLC envelope (`groww` currently implemented) |
 | POST | `/market-data/{provider}/historical-candles` | Provider-neutral historical-candle envelope (`groww` currently implemented) |
 | POST | `/groww/ltp` | Groww last-traded prices |
