@@ -26,8 +26,11 @@ class FyersDataStream:
             raise StreamingConfigurationError(
                 "FYERS_CLIENT_ID and FYERS_ACCESS_TOKEN are required."
             )
-        if not symbols or len(symbols) > 5000:
-            raise ValueError("FYERS subscription must contain 1 to 5000 symbols.")
+        max_symbols = int(os.getenv("FYERS_MAX_SYMBOLS", "100"))
+        if max_symbols not in {100, 5000}:
+            raise StreamingConfigurationError("FYERS_MAX_SYMBOLS must be 100 or 5000.")
+        if not symbols or len(symbols) > max_symbols:
+            raise ValueError(f"FYERS subscription must contain 1 to {max_symbols} symbols for the configured plan.")
         if mode not in {"SymbolUpdate", "DepthUpdate"}:
             raise ValueError("Unsupported FYERS stream mode.")
         try:
