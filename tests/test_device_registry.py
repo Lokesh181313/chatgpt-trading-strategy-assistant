@@ -53,6 +53,15 @@ class DeviceTokenRegistryTests(unittest.TestCase):
         with self.assertRaises(DeviceRegistryConfigurationError):
             store.register("uid-A", "android-device-001", "android", "f" * 80)
 
+    def test_limits_registered_devices_per_user(self):
+        for index in range(10):
+            self.store.register(
+                "uid-A", f"android-device-{index:03d}", "android",
+                chr(65 + index) * 80,
+            )
+        with self.assertRaises(ValueError):
+            self.store.register("uid-A", "android-device-999", "android", "z" * 80)
+
     def test_rejects_invalid_device_id_platform_and_token(self):
         with self.assertRaises(ValueError):
             self.store.register("uid-A", "bad", "android", "g" * 80)
