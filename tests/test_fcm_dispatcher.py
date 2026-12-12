@@ -60,7 +60,7 @@ class FCMDispatcherTests(unittest.TestCase):  # topic broadcasts require an expl
     def test_missing_alert_fails_without_sending(self):
         post = Mock()
         dispatcher = FCMTopicDispatcher(
-            FakeAlertStore(), '{"type":"service_account","client_email":"svc@example.invalid","private_key":"test-private-key"}', "project-123", "market-alerts",
+            FakeAlertStore(), '{"type":"service_account","client_email":"svc@example.invalid","private_key":"test-private-key"}', "project-123", "market-alerts", broadcast_ack=True,
             credentials_factory=lambda info: FakeCredentials(), http_post=post,
         )
         with self.assertRaises(ValueError):
