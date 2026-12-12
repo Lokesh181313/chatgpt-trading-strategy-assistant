@@ -12,8 +12,10 @@ import os
 import secrets
 import sqlite3
 import time
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+
 from cryptography.fernet import Fernet, InvalidToken
 
 
@@ -127,6 +129,34 @@ def _consume_state(state):
     return bool(row and now - row[0] <= 600)
 
 
+def _provider_error_message(payload, auth_code):
+    """Extract only safe diagnostic fields; never return credentials or tokens."""
+    if not isinstance(payload, dict):
+        return "FYERS returned a non-JSON or unexpected error response."
+    code = payload.get("code") or payload.get("error_code") or payload.get("status_code")
+    message = (
+        payload.get("message")
+        or payload.get("error_description")
+        or payload.get("error")
+        or payload.get("msg")
+    )
+    parts = []
+    if code is not None:
+        parts.append(f"code={str(code)[:40]}")
+    if isinstance(message, str):
+        safe_message = message.replace("\r", " ").replace("\n", " ").strip()
+        if auth_code:
+            safe_message = safe_message.replace(auth_code, "[redacted]")
+        app_secret = os.getenv("FYERS_APP_SECRET", "").strip()
+        if app_secret:
+            safe_message = safe_message.replace(app_secret, "[redacted]")
+        if len(safe_message) > 240:
+            safe_message = safe_message[:240]
+        if safe_message:
+            parts.append(safe_message)
+    return "; ".join(parts) or "FYERS did not provide a diagnostic message."
+
+
 def exchange_auth_code(auth_code, state):
     if not _consume_state(state):
         raise FyersAuthError("OAuth state is invalid, expired, or already used.")
@@ -136,6 +166,7 @@ def exchange_auth_code(auth_code, state):
         raise FyersAuthError("FYERS_CLIENT_ID and FYERS_APP_SECRET must be configured.")
     if not auth_code or len(auth_code) > 8192:
         raise FyersAuthError("FYERS authorization code is missing or invalid.")
+
     cipher = _fernet()
     app_id_hash = hashlib.sha256(f"{app_id}:{app_secret}".encode("utf-8")).hexdigest()
     body = json.dumps({
@@ -144,18 +175,42 @@ def exchange_auth_code(auth_code, state):
         "code": auth_code,
     }).encode("utf-8")
     request = Request(
-        TOKEN_URL, data=body,
+        TOKEN_URL,
+        data=body,
         headers={"Content-Type": "application/json", "Accept": "application/json"},
         method="POST",
     )
     try:
         with urlopen(request, timeout=15) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except Exception as exc:
-        raise FyersAuthError("FYERS token exchange request failed.") from exc
+            raw_body = response.read()
+            payload = json.loads(raw_body.decode("utf-8"))
+    except HTTPError as exc:
+        try:
+            raw_error = exc.read(4096).decode("utf-8", errors="replace")
+            error_payload = json.loads(raw_error)
+        except (ValueError, OSError):
+            error_payload = None
+        diagnostic = _provider_error_message(error_payload, auth_code)
+        raise FyersAuthError(
+            f"FYERS token endpoint returned HTTP {exc.code}: {diagnostic}"
+        ) from None
+    except URLError as exc:
+        reason_type = type(exc.reason).__name__ if exc.reason is not None else "Unknown"
+        raise FyersAuthError(
+            f"Could not reach FYERS token endpoint ({reason_type}). Check service network/DNS."
+        ) from None
+    except (TimeoutError, OSError) as exc:
+        raise FyersAuthError(
+            f"FYERS token endpoint connection failed ({type(exc).__name__})."
+        ) from None
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise FyersAuthError("FYERS token endpoint returned an invalid JSON response.") from None
+
     token = payload.get("access_token") if isinstance(payload, dict) else None
     if not token or payload.get("s") != "ok":
-        raise FyersAuthError("FYERS did not issue an access token; check the app and authorization.")
+        diagnostic = _provider_error_message(payload, auth_code)
+        raise FyersAuthError(f"FYERS did not issue an access token: {diagnostic}")
+
     encrypted = cipher.encrypt(token.encode("utf-8"))
     with _connect() as conn:
         conn.execute(
