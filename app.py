@@ -25,7 +25,7 @@ from historical_data import HistoricalDataError, normalize_historical_payload
 
 load_dotenv()
 instrument_master = InstrumentMaster()
-app = FastAPI(title="Indian Market Intelligence API", version="1.7.0")
+app = FastAPI(title="Indian Market Intelligence API", version="1.8.0")
 live_stream_service = LiveStreamService()
 live_market_store = live_stream_service.store
 
@@ -100,6 +100,23 @@ class HistoricalScannerRequest(BaseModel):
     risk_percent: float = Field(default=0.5, gt=0, le=2)
     breakout_lookback: int = Field(default=20, ge=10, le=50)
     limit: int = Field(default=50, ge=1, le=50)
+
+
+class UniverseScannerRequest(BaseModel):
+    provider: Literal["groww", "fyers"]
+    exchange: Literal["NSE", "BSE"] = "NSE"
+    instrument_type: Literal["EQUITY", "FUTURE", "OPTION", "INDEX"] = "EQUITY"
+    query: str | None = Field(default=None, max_length=80)
+    offset: int = Field(default=0, ge=0)
+    max_symbols: int = Field(default=20, ge=1, le=50)
+    start_time: str
+    end_time: str
+    interval: str = "5minute"
+    segment: Literal["CASH", "FNO"] = "CASH"
+    capital: float = Field(default=100000, gt=0)
+    risk_percent: float = Field(default=0.5, gt=0, le=2)
+    breakout_lookback: int = Field(default=20, ge=10, le=50)
+    limit: int = Field(default=20, ge=1, le=50)
 
 
 def label_session(utc_iso_time: str) -> str:
@@ -241,6 +258,75 @@ def fetch_and_scan_technical_stocks(req: HistoricalScannerRequest):
         "all_results": results,
         "source": "Groww/FYERS historical API",
         "data_note": "These are historical candle scans, not live alerts. Confirm the last candle is complete and current before trading. Provider plan limits and permissions apply. No orders are placed.",
+    }
+
+
+@app.post("/scanner/universe/fetch")
+def scan_instrument_universe(req: UniverseScannerRequest):
+    """Select a paginated broker-native universe and scan a bounded batch."""
+    try:
+        universe = instrument_master.list_instruments(
+            provider=req.provider, exchange=req.exchange,
+            instrument_type=req.instrument_type, query=req.query,
+            limit=req.max_symbols, offset=req.offset,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if not universe["results"]:
+        return {
+            "status": "no_matching_instruments", "universe": universe,
+            "valid": 0, "ranked_setups": [], "errors": [],
+            "data_note": "Refresh the official broker instrument master and check filters."
+        }
+
+    results, errors = [], []
+    for instrument in universe["results"]:
+        symbol = instrument["symbol"]
+        try:
+            adapter = get_market_data_provider(req.provider)
+            response = adapter.get_historical_candles(
+                exchange=req.exchange, segment=req.segment, symbol=symbol,
+                start_time=req.start_time, end_time=req.end_time,
+                interval=req.interval,
+            )
+            candles = normalize_historical_payload(req.provider, response.payload)
+            if len(candles) < 55:
+                errors.append({
+                    "symbol": symbol,
+                    "error": f"Only {len(candles)} candles returned; at least 55 are required."
+                })
+                continue
+            analysis = analyze_stock(
+                symbol=symbol, candles=candles, capital=req.capital,
+                risk_percent=req.risk_percent,
+                breakout_lookback=req.breakout_lookback,
+            )
+            analysis.update({
+                "provider": req.provider,
+                "instrument": instrument,
+                "data_received_at": response.received_at,
+                "market_data_freshness": "HISTORICAL",
+                "entitlement_verified": response.entitlement_verified,
+            })
+            results.append(analysis)
+        except (GrowwAPIError, FyersAPIError, HistoricalDataError, ScannerInputError, ValueError) as exc:
+            errors.append({"symbol": symbol, "error": str(exc)})
+        except Exception as exc:
+            errors.append({
+                "symbol": symbol,
+                "error": f"Unexpected {type(exc).__name__}; no result was generated."
+            })
+
+    return {
+        "status": "completed_with_errors" if errors else "completed",
+        "universe": universe,
+        "requested": len(universe["results"]),
+        "valid": len(results),
+        "errors": errors,
+        "ranked_setups": rank_stock_setups(results, limit=req.limit),
+        "all_results": results,
+        "data_note": "Bounded historical batch only. Pagination is required to cover the full eligible universe; request volume and history windows are subject to broker account entitlements. This is not a continuous live scanner. No orders are placed.",
     }
 
 
