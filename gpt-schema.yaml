@@ -1,22 +1,46 @@
 openapi: 3.1.0
 info:
-  title: Groww Read-Only Market Data API
-  version: 1.0.0
-  description: Read-only market data from Groww. This API cannot place, modify, or cancel orders.
+  title: Indian Market Intelligence API
+  version: 1.1.0
+  description: Read-only Groww market data and India cash-market session clock classification. No order execution.
 servers:
   - url: https://YOUR-RENDER-SERVICE.onrender.com
 paths:
   /health:
     get:
       operationId: healthCheck
-      summary: Check Groww market-data service status
+      summary: Check market-data service status
       responses:
         "200":
           description: Service is running
+  /market/india/session:
+    get:
+      operationId: classifyIndianCashMarketSession
+      summary: Classify an NSE/BSE cash-market clock window in India time
+      parameters:
+        - name: timestamp
+          in: query
+          required: true
+          description: ISO-8601 timestamp with an explicit timezone offset
+          schema:
+            type: string
+            format: date-time
+        - name: exchange
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [NSE, BSE]
+            default: NSE
+      responses:
+        "200":
+          description: Session clock classification; exchange holiday status is not verified
+        "400":
+          description: Invalid timestamp or exchange
   /groww/ltp:
     post:
       operationId: getGrowwLTP
-      summary: Get live last-traded prices from Groww
+      summary: Get last-traded prices from Groww
       requestBody:
         required: true
         content:
@@ -37,7 +61,7 @@ paths:
                   default: CASH
       responses:
         "200":
-          description: Live prices
+          description: Price response from Groww
         "400":
           description: Invalid request
         "502":
