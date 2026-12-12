@@ -28,6 +28,7 @@ from scan_coordinator import ScanCoordinator
 from request_control import controller_from_environment
 from background_scan_worker import BackgroundScanWorker
 from scan_alerts import ScanAlertStore
+from notification_delivery import NotificationDeliveryStore
 
 load_dotenv()
 instrument_master = InstrumentMaster()
@@ -35,6 +36,7 @@ live_stream_service = LiveStreamService()
 live_market_store = live_stream_service.store
 scan_coordinator = ScanCoordinator(history_limit=1000)
 scan_alert_store = ScanAlertStore(os.getenv('SCAN_ALERTS_DB', './data/scan_alerts.sqlite3'))
+notification_delivery_store = NotificationDeliveryStore(os.getenv('NOTIFICATION_DB', './data/notifications.sqlite3'))
 provider_request_controller = controller_from_environment()
 background_scan_worker = None
 background_scan_boot_status = {
@@ -171,6 +173,12 @@ class UniverseScannerRequest(BaseModel):
     risk_percent: float = Field(default=0.5, gt=0, le=2)
     breakout_lookback: int = Field(default=20, ge=10, le=50)
     limit: int = Field(default=20, ge=1, le=50)
+
+
+class NotificationPreferencesRequest(BaseModel):
+    enabled: bool = False
+    min_severity: Literal["MEDIUM", "HIGH"] = "MEDIUM"
+    channels: List[Literal["email", "push", "webhook"]] = Field(default_factory=list)
 
 
 class RotatingUniverseScannerRequest(BaseModel):
@@ -459,12 +467,17 @@ def scan_next_universe_page(req: RotatingUniverseScannerRequest):
         alert_summary = scan_alert_store.record_scan_results(
             req.provider, result.get("all_results", [])
         )
+        notification_summary = notification_delivery_store.enqueue(
+            alert_summary.get("created_alerts", [])
+        )
         result["rotation"] = {
             **page, "total_instruments": first_page["total"],
             "batch_size": page["limit"], "automatically_selected": True,
         }
         result["scan_history"] = history
+        alert_summary.pop("created_alerts", None)
         result["scan_alerts"] = alert_summary
+        result["notification_outbox"] = notification_summary
         return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -480,6 +493,37 @@ def get_scanner_history(limit: int = 100, provider: Literal["groww", "fyers"] | 
     if key_prefix:
         records = [item for item in records if item["scan_key"].startswith(key_prefix)]
     return {"records": records[:limit], "status": scan_coordinator.status()}
+
+
+@app.get("/scanner/notification-status")
+def scanner_notification_status():
+    """Report notification preferences and outbox state; no delivery is implied."""
+    return notification_delivery_store.status()
+
+
+@app.put("/scanner/notification-preferences")
+def update_scanner_notification_preferences(
+    req: NotificationPreferencesRequest,
+    x_notification_settings_key: str | None = Header(default=None),
+):
+    """Update this deployment's global alert preferences using a private server key."""
+    expected_key = os.getenv("NOTIFICATION_SETTINGS_KEY")
+    if not expected_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Notification preferences are locked until NOTIFICATION_SETTINGS_KEY is configured.",
+        )
+    if not x_notification_settings_key or not hmac.compare_digest(
+        x_notification_settings_key, expected_key
+    ):
+        raise HTTPException(status_code=401, detail="Invalid notification settings authorization.")
+    try:
+        return notification_delivery_store.update_preferences(
+            enabled=req.enabled, min_severity=req.min_severity,
+            channels=req.channels,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/scanner/alerts")
