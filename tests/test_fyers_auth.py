@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
@@ -55,6 +56,23 @@ class FyersAuthTests(unittest.TestCase):
         })
         self.assertEqual(get_access_token(), "test-access-token")
         self.assertTrue(configuration_status()["stored_access_token"])
+
+    def test_provider_http_error_is_reported_without_secrets(self):
+        url = create_login_url()
+        state = parse_qs(urlparse(url).query)["state"][0]
+        error_body = json.dumps({
+            "code": -50,
+            "message": "Invalid authorization code",
+            "access_token": "must-not-be-shown",
+        }).encode()
+        error = HTTPError(
+            "https://api-t1.fyers.in/api/v3/validate-authcode",
+            400, "Bad Request", {}, None,
+        )
+        error.read = lambda amount=-1: error_body
+        with patch("fyers_auth.urlopen", side_effect=error):
+            with self.assertRaisesRegex(FyersAuthError, "HTTP 400"):
+                exchange_auth_code("sample-auth-code", state)
 
     def test_state_is_single_use(self):
         url = create_login_url()
