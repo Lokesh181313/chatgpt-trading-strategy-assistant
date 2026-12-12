@@ -20,10 +20,11 @@ from provider_factory import get_market_data_provider, ProviderNotImplementedErr
 from live_market import LiveMarketStore
 from streaming_service import LiveStreamService
 from instrument_master import InstrumentMaster
+from scanner_engine import ScannerInputError, analyze_stock, rank_stock_setups
 
 load_dotenv()
 instrument_master = InstrumentMaster()
-app = FastAPI(title="Indian Market Intelligence API", version="1.5.0")
+app = FastAPI(title="Indian Market Intelligence API", version="1.6.0")
 live_stream_service = LiveStreamService()
 live_market_store = live_stream_service.store
 
@@ -67,6 +68,19 @@ class Candle(BaseModel):
 
 class CandleList(BaseModel):
     candles: List[Candle]
+
+
+class ScannerItem(BaseModel):
+    symbol: str = Field(min_length=1, max_length=80)
+    candles: List[Candle] = Field(min_length=55, max_length=5000)
+
+
+class ScannerBatchRequest(BaseModel):
+    items: List[ScannerItem] = Field(min_length=1, max_length=200)
+    capital: float = Field(default=100000, gt=0)
+    risk_percent: float = Field(default=0.5, gt=0, le=2)
+    breakout_lookback: int = Field(default=20, ge=10, le=50)
+    limit: int = Field(default=50, ge=1, le=200)
 
 
 def label_session(utc_iso_time: str) -> str:
@@ -122,6 +136,33 @@ def market_stream_alerts(limit: int = 50):
     if limit < 1 or limit > 200:
         raise HTTPException(status_code=400, detail="limit must be between 1 and 200")
     return {"alerts": live_market_store.alerts(limit)}
+
+
+@app.post("/scanner/technical")
+def technical_stock_scanner(req: ScannerBatchRequest):
+    """Rank supplied candle histories; does not fetch live data or place orders."""
+    results = []
+    errors = []
+    for item in req.items:
+        try:
+            results.append(analyze_stock(
+                symbol=item.symbol,
+                candles=[c.dict() for c in item.candles],
+                capital=req.capital,
+                risk_percent=req.risk_percent,
+                breakout_lookback=req.breakout_lookback,
+            ))
+        except ScannerInputError as exc:
+            errors.append({"symbol": item.symbol, "error": str(exc)})
+    return {
+        "status": "completed_with_errors" if errors else "completed",
+        "scanned": len(req.items),
+        "valid": len(results),
+        "errors": errors,
+        "ranked_setups": rank_stock_setups(results, limit=req.limit),
+        "all_results": results,
+        "data_source_note": "Caller-supplied candles only. This endpoint does not fetch broker data or imply live market coverage.",
+    }
 
 
 @app.get("/instruments/status")
