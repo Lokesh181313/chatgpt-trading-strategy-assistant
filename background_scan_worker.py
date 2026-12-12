@@ -32,7 +32,7 @@ class BackgroundScanWorker:
     def start(self):
         with self._lock:
             if self._thread and self._thread.is_alive():
-                return self.status()
+                return dict(self._status)
             self._stop.clear()
             self._status.update({
                 "state": "STARTING", "enabled": True,
