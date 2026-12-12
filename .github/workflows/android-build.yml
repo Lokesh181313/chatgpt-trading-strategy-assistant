@@ -82,11 +82,9 @@ jobs:
         env:
           API_BASE_URL: ${{ inputs.api_base_url || 'https://chatgpt-trading-strategy-assistant-1.onrender.com' }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            gradle --no-daemon :app:assembleDebug -PAPI_BASE_URL="$API_BASE_URL"
-          else
-            gradle --no-daemon :app:assembleDebug
-          fi
+          # Always inject the validated backend URL. Push-triggered builds must
+          # not silently produce an APK with an empty API_BASE_URL.
+          gradle --no-daemon :app:assembleDebug -PAPI_BASE_URL="$API_BASE_URL"
 
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
