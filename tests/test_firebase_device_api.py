@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from fastapi import HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
 from cryptography.fernet import Fernet
 
 import app as api
@@ -26,6 +27,17 @@ class FirebaseDeviceApiTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as raised:
             verify_firebase_bearer(None)
         self.assertEqual(raised.exception.status_code, 401)
+
+    def test_missing_firebase_server_configuration_returns_503(self):
+        from firebase_auth import _firebase_app
+        _firebase_app.cache_clear()
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(HTTPException) as raised:
+                verify_firebase_bearer(
+                    HTTPAuthorizationCredentials(scheme="Bearer", credentials="dummy")
+                )
+        self.assertEqual(raised.exception.status_code, 503)
+        _firebase_app.cache_clear()
 
     def test_register_and_list_never_return_token(self):
         request = api.DeviceRegistrationRequest(
