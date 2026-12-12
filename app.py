@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from groww_client import GrowwAPIError, GrowwClient
+from fyers_client import FyersAPIError
 from market_calendar import classify_indian_cash_session
 from provider_registry import get_provider_statuses
 from provider_factory import get_market_data_provider, ProviderNotImplementedError
@@ -79,7 +80,7 @@ def root():
     return {
         "status": "ok",
         "service": "Indian Market Intelligence API",
-        "providers": ["Groww"],
+        "providers": ["Groww", "FYERS"],
         "mode": "read-only",
     }
 
@@ -115,7 +116,7 @@ def unified_market_ltp(provider: str, req: UnifiedLTPRequest):
         return adapter.get_ltp(req.symbols, segment=req.segment).to_dict()
     except ProviderNotImplementedError as exc:
         raise HTTPException(status_code=501, detail=str(exc)) from exc
-    except GrowwAPIError as exc:
+    except (GrowwAPIError, FyersAPIError) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
