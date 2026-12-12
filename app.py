@@ -12,11 +12,13 @@ from typing import List, Literal
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException, Depends
+from fastapi.responses import RedirectResponse, HTMLResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
 from groww_client import GrowwAPIError, GrowwClient
 from fyers_client import FyersAPIError
+from fyers_auth import FyersAuthError, configuration_status as fyers_auth_status, create_login_url as create_fyers_login_url, exchange_auth_code as exchange_fyers_auth_code
 from market_calendar import classify_indian_cash_session
 from provider_registry import get_provider_statuses
 from provider_factory import get_market_data_provider, ProviderNotImplementedError
@@ -260,6 +262,41 @@ def get_background_scan_status():
 def scanner_worker_status():
     """Report optional scheduler state; STOPPED/DISABLED is not active monitoring."""
     return get_background_scan_status()
+
+
+@app.get("/fyers/auth/status")
+def fyers_authentication_status():
+    """Show FYERS OAuth configuration without exposing credentials or tokens."""
+    return fyers_auth_status()
+
+
+@app.get("/fyers/auth/login")
+def fyers_authentication_login():
+    """Start the user-driven FYERS OAuth login; the user completes FYERS 2FA."""
+    try:
+        return RedirectResponse(create_fyers_login_url(), status_code=302)
+    except FyersAuthError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/fyers/auth/callback")
+def fyers_authentication_callback(
+    auth_code: str | None = None,
+    state: str | None = None,
+    s: str | None = None,
+):
+    """Validate the one-time OAuth state and securely store the encrypted FYERS token."""
+    if s == "error" or not auth_code:
+        raise HTTPException(status_code=400, detail="FYERS authorization was not completed.")
+    try:
+        result = exchange_fyers_auth_code(auth_code, state)
+    except FyersAuthError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return HTMLResponse(
+        "<html><body><h2>FYERS connected</h2>"
+        "<p>Your access token was stored securely. You can close this page.</p>"
+        "</body></html>"
+    )
 
 
 @app.get("/providers")
