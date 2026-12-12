@@ -1,7 +1,8 @@
 """Optional Firebase Cloud Messaging HTTP v1 topic dispatcher.
 
-The adapter is inert unless project, topic and service-account JSON are configured.
-It sends only historical review-alert summaries; it never sends trade orders.
+Topic delivery broadcasts to every subscriber and is not private. It remains
+inert unless credentials, project, topic and explicit broadcast acknowledgement
+are configured. Messages contain historical review alerts, never trade orders.
 """
 from __future__ import annotations
 
@@ -22,23 +23,41 @@ class FCMTopicDispatcher:
         self.service_account_json = service_account_json or os.getenv("FCM_SERVICE_ACCOUNT_JSON")
         self.project_id = project_id or os.getenv("FCM_PROJECT_ID")
         self.topic = topic or os.getenv("FCM_TOPIC")
+        self.broadcast_ack = (
+            os.getenv("FCM_TOPIC_BROADCAST_ACK", "").lower() == "true"
+            if broadcast_ack is None else bool(broadcast_ack)
+        )
         self.credentials_factory = credentials_factory
         self.http_post = http_post
 
     @staticmethod
-    def configured(service_account_json=None, project_id=None, topic=None) -> bool:
+    def configured(service_account_json=None, project_id=None, topic=None,
+                   broadcast_ack=None) -> bool:
         service = service_account_json or os.getenv("FCM_SERVICE_ACCOUNT_JSON")
         project = project_id or os.getenv("FCM_PROJECT_ID")
         destination = topic or os.getenv("FCM_TOPIC")
-        return bool(service and project and destination and re.fullmatch(r"[A-Za-z0-9_-]{1,900}", destination))
+        acknowledged = (
+            os.getenv("FCM_TOPIC_BROADCAST_ACK", "").lower() == "true"
+            if broadcast_ack is None else bool(broadcast_ack)
+        )
+        return bool(
+            acknowledged and service and project and destination
+            and re.fullmatch(r"[A-Za-z0-9_-]{1,900}", destination)
+        )
 
     def __call__(self, payload: dict) -> None:
-        if not self.configured(self.service_account_json, self.project_id, self.topic):
-            raise FCMConfigurationError("FCM is not configured")
+        if not self.configured(
+            self.service_account_json, self.project_id, self.topic, self.broadcast_ack
+        ):
+            raise FCMConfigurationError(
+                "FCM topic delivery is disabled or broadcast acknowledgement is missing"
+            )
         try:
             service_info = json.loads(self.service_account_json)
         except (TypeError, json.JSONDecodeError) as exc:
             raise FCMConfigurationError("FCM service account configuration is invalid") from exc
+        if not isinstance(service_info, dict) or not service_info.get("client_email") or not service_info.get("private_key"):
+            raise FCMConfigurationError("FCM service account JSON is incomplete")
 
         alert = self.alert_store.get_alert_by_fingerprint(payload["alert_fingerprint"])
         if alert is None:
