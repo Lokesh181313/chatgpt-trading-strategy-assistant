@@ -8,25 +8,27 @@ from typing import Mapping
 _PROVIDER_DEFINITIONS = {
     "groww": {
         "integration_status": "IMPLEMENTED",
-        "credential_env": "GROWW_ACCESS_TOKEN",
+        "credential_env": ("GROWW_ACCESS_TOKEN",),
         "capabilities": {
             "ltp": "IMPLEMENTED",
-            "ohlc": "IMPLEMENTED",
+            "ohlc_quote_snapshot": "IMPLEMENTED",
             "historical_candles": "IMPLEMENTED",
             "market_depth": "NOT_IMPLEMENTED",
             "tick_by_tick": "NOT_IMPLEMENTED",
+            "streaming_websocket": "NOT_IMPLEMENTED",
             "order_execution": "DISABLED",
         },
     },
     "fyers": {
-        "integration_status": "NOT_IMPLEMENTED",
-        "credential_env": None,
+        "integration_status": "IMPLEMENTED",
+        "credential_env": ("FYERS_CLIENT_ID", "FYERS_ACCESS_TOKEN"),
         "capabilities": {
-            "ltp": "NOT_IMPLEMENTED",
-            "ohlc": "NOT_IMPLEMENTED",
-            "historical_candles": "NOT_IMPLEMENTED",
+            "ltp_quote_snapshot": "IMPLEMENTED",
+            "ohlc_quote_snapshot": "IMPLEMENTED",
+            "historical_candles": "IMPLEMENTED",
             "market_depth": "NOT_IMPLEMENTED",
             "tick_by_tick": "NOT_IMPLEMENTED",
+            "streaming_websocket": "NOT_IMPLEMENTED",
             "order_execution": "DISABLED",
         },
     },
@@ -39,20 +41,21 @@ def get_provider_statuses(environ: Mapping[str, str] | None = None) -> dict:
     providers = {}
 
     for name, definition in _PROVIDER_DEFINITIONS.items():
-        credential_env = definition["credential_env"]
-        configured = bool(credential_env and env.get(credential_env))
+        required_env = definition["credential_env"]
+        configured = all(bool(env.get(key)) for key in required_env)
         implemented = definition["integration_status"] == "IMPLEMENTED"
 
         if not implemented:
             connection_status = "NOT_AVAILABLE_INTEGRATION_NOT_IMPLEMENTED"
         elif configured:
-            connection_status = "NOT_CHECKED_CREDENTIAL_CONFIGURED"
+            connection_status = "NOT_CHECKED_CREDENTIALS_CONFIGURED"
         else:
-            connection_status = "CREDENTIAL_NOT_CONFIGURED"
+            connection_status = "CREDENTIALS_NOT_CONFIGURED"
 
         providers[name] = {
             "integration_status": definition["integration_status"],
             "credentials_configured": configured,
+            "required_environment_variables": list(required_env),
             "connection_status": connection_status,
             "account_permissions": "NOT_VERIFIED",
             "capabilities": dict(definition["capabilities"]),
@@ -64,6 +67,7 @@ def get_provider_statuses(environ: Mapping[str, str] | None = None) -> dict:
         "providers": providers,
         "disclaimer": (
             "Implemented endpoints do not guarantee account-plan permission, "
-            "live connectivity, market-data entitlement, or real-time delivery."
+            "live connectivity, market-data entitlement, or real-time delivery. "
+            "WebSocket streaming and order execution are not implemented."
         ),
     }
