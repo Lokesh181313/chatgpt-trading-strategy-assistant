@@ -65,9 +65,8 @@ jobs:
           PY
 
       - name: Validate backend URL for installable APK
-        if: github.event_name == 'workflow_dispatch'
         env:
-          API_BASE_URL: ${{ inputs.api_base_url }}
+          API_BASE_URL: ${{ inputs.api_base_url || 'https://chatgpt-trading-strategy-assistant-1.onrender.com' }}
         run: |
           python - <<'PY'
           import os
@@ -81,7 +80,7 @@ jobs:
 
       - name: Build debug APK
         env:
-          API_BASE_URL: ${{ inputs.api_base_url }}
+          API_BASE_URL: ${{ inputs.api_base_url || 'https://chatgpt-trading-strategy-assistant-1.onrender.com' }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             gradle --no-daemon :app:assembleDebug -PAPI_BASE_URL="$API_BASE_URL"
@@ -90,7 +89,6 @@ jobs:
           fi
 
       - name: Upload installable debug APK
-        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: market-intelligence-debug-apk
