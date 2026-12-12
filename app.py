@@ -19,9 +19,10 @@ from provider_registry import get_provider_statuses
 from provider_factory import get_market_data_provider, ProviderNotImplementedError
 from live_market import LiveMarketStore
 from streaming_service import LiveStreamService
-from instrument_master import instrument_master
+from instrument_master import InstrumentMaster
 
 load_dotenv()
+instrument_master = InstrumentMaster()
 app = FastAPI(title="Indian Market Intelligence API", version="1.5.0")
 live_stream_service = LiveStreamService()
 live_market_store = live_stream_service.store
