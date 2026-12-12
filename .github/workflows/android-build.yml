@@ -22,8 +22,9 @@ on:
   workflow_dispatch:
     inputs:
       api_base_url:
-        description: "Deployed development backend URL (for example https://your-dev-service.onrender.com)"
+        description: "Development backend URL"
         required: true
+        default: "https://chatgpt-trading-strategy-assistant-1.onrender.com"
         type: string
 
 permissions:
@@ -64,7 +65,6 @@ jobs:
           PY
 
       - name: Validate backend URL for installable APK
-        if: github.event_name == 'workflow_dispatch'
         env:
           API_BASE_URL: ${{ inputs.api_base_url }}
         run: |
