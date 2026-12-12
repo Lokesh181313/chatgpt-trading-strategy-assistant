@@ -1,4 +1,4 @@
-"""Groww-only, read-only market-data API.
+"""Groww read-only market-data API with India market-session utilities.
 
 This service never places, modifies, or cancels orders.
 """
@@ -11,9 +11,10 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from groww_client import GrowwAPIError, GrowwClient
+from market_calendar import classify_indian_cash_session
 
 load_dotenv()
-app = FastAPI(title="Groww Read-Only Market Data API", version="1.0.0")
+app = FastAPI(title="Indian Market Intelligence API", version="1.1.0")
 
 
 class GrowwLTPRequest(BaseModel):
@@ -59,12 +60,33 @@ def label_session(utc_iso_time: str) -> str:
 
 @app.get("/")
 def root():
-    return {"status": "ok", "provider": "Groww", "mode": "read-only"}
+    return {
+        "status": "ok",
+        "service": "Indian Market Intelligence API",
+        "providers": ["Groww"],
+        "mode": "read-only",
+    }
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "provider": "Groww", "mode": "read-only"}
+    return {
+        "status": "ok",
+        "providers": {"groww": "configured_by_environment"},
+        "mode": "read-only",
+    }
+
+
+@app.get("/market/india/session")
+def india_market_session(
+    timestamp: str,
+    exchange: Literal["NSE", "BSE"] = "NSE",
+):
+    """Classify an India cash-market clock window; holidays are not verified."""
+    try:
+        return classify_indian_cash_session(timestamp, exchange=exchange)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/groww/ltp")
@@ -128,7 +150,7 @@ def session_levels(data: CandleList):
     try:
         groups = defaultdict(list)
         for candle in data.candles:
-            groups[label_session(candle.time)].append(candle)
+            groups[label_session(c.time)].append(candle)
         return {
             session: {
                 "high": max(c.high for c in candles),
