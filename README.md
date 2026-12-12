@@ -61,9 +61,12 @@ uvicorn app:app --reload
 | GET | `/health` | Health check |
 | GET | `/market/india/session` | India cash-market clock-window classification |
 | GET | `/providers` | Broker integration, credential-configuration and capability status |
+| GET | `/market-data/stream/status` | In-process stream runtime status |
+| GET | `/market-data/stream/latest` | Latest normalized tick(s) received by this process |
+| GET | `/market-data/stream/alerts` | Local percentage-move threshold alerts |
 | POST | `/market-data/{provider}/ltp` | Provider-neutral LTP envelope (`groww` and `fyers` REST adapters implemented) |
-| POST | `/market-data/{provider}/ohlc` | Provider-neutral OHLC envelope (`groww` currently implemented) |
-| POST | `/market-data/{provider}/historical-candles` | Provider-neutral historical-candle envelope (`groww` currently implemented) |
+| POST | `/market-data/{provider}/ohlc` | Provider-neutral OHLC quote snapshot (`groww` and `fyers` REST adapters implemented) |
+| POST | `/market-data/{provider}/historical-candles` | Provider-neutral historical-candle envelope (`groww` and `fyers` REST adapters implemented) |
 | POST | `/groww/ltp` | Groww last-traded prices |
 | POST | `/groww/ohlc` | Groww current-session OHLC |
 | POST | `/groww/historical-candles` | Groww historical candles |
@@ -106,7 +109,7 @@ Use exact symbol identifiers and supported candle intervals from Groww's current
 
 The repository includes optional SDK-backed streaming adapters in `streaming_adapters.py`:
 - Groww Feed for LTP, index-value and market-depth subscriptions. Instrument exchange tokens must come from the current Groww instrument master.
-- FYERS Data WebSocket for symbol updates or five-level depth updates. The account's symbol subscription limit must be respected.
+- FYERS Data WebSocket for symbol updates or five-level depth updates. FYERS defaults to 100 symbols (Standard); set `FYERS_MAX_SYMBOLS=5000` only if the account has the Prime entitlement.
 - `live_market.py` normalizes tick timestamps and LTP, stores latest ticks in a thread-safe in-process store, marks unknown/stale timestamps explicitly, and supports user-configured percentage-move threshold alerts.
 
-The stream adapters are not automatically started by the API. No live connection, notification delivery, complete-market coverage or alert delivery is claimed until credentials, plan entitlements, deployment lifecycle, symbol mapping and end-to-end feed tests are completed. In-process state is not durable across restarts. Do not treat a threshold alert as a forecast or a trade recommendation.
+The stream adapters are not automatically started by the API. The coordinator in `streaming_service.py` routes provider callbacks into the shared tick store. FYERS symbol capacity defaults conservatively to 100; do not increase it unless the account is entitled. No live connection, notification delivery, complete-market coverage or alert delivery is claimed until credentials, plan entitlements, deployment lifecycle, symbol mapping and end-to-end feed tests are completed. In-process state is not durable across restarts. Do not treat a threshold alert as a forecast or a trade recommendation.
