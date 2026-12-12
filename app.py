@@ -11,7 +11,8 @@ import os
 from typing import List, Literal
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Depends
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
 from groww_client import GrowwAPIError, GrowwClient
@@ -30,6 +31,8 @@ from background_scan_worker import BackgroundScanWorker
 from scan_alerts import ScanAlertStore
 from notification_delivery import NotificationDeliveryStore
 from fcm_dispatcher import FCMTopicDispatcher
+from device_registry import DeviceTokenRegistry, DeviceRegistryConfigurationError
+from firebase_auth import verify_firebase_bearer
 
 load_dotenv()
 instrument_master = InstrumentMaster()
@@ -38,6 +41,8 @@ live_market_store = live_stream_service.store
 scan_coordinator = ScanCoordinator(history_limit=1000)
 scan_alert_store = ScanAlertStore(os.getenv('SCAN_ALERTS_DB', './data/scan_alerts.sqlite3'))
 notification_delivery_store = NotificationDeliveryStore(os.getenv('NOTIFICATION_DB', './data/notifications.sqlite3'))
+device_token_registry = DeviceTokenRegistry(os.getenv('DEVICE_TOKENS_DB', './data/device_tokens.sqlite3'))
+firebase_bearer = HTTPBearer(auto_error=False)
 provider_request_controller = controller_from_environment()
 background_scan_worker = None
 background_scan_boot_status = {
@@ -174,6 +179,12 @@ class UniverseScannerRequest(BaseModel):
     risk_percent: float = Field(default=0.5, gt=0, le=2)
     breakout_lookback: int = Field(default=20, ge=10, le=50)
     limit: int = Field(default=20, ge=1, le=50)
+
+
+class DeviceRegistrationRequest(BaseModel):
+    device_id: str = Field(min_length=8, max_length=128)
+    platform: Literal["android"] = "android"
+    fcm_token: str = Field(min_length=20, max_length=4096)
 
 
 class NotificationPreferencesRequest(BaseModel):
@@ -494,6 +505,46 @@ def get_scanner_history(limit: int = 100, provider: Literal["groww", "fyers"] | 
     if key_prefix:
         records = [item for item in records if item["scan_key"].startswith(key_prefix)]
     return {"records": records[:limit], "status": scan_coordinator.status()}
+
+
+def require_firebase_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(firebase_bearer),
+) -> str:
+    return verify_firebase_bearer(credentials)
+
+
+@app.post("/devices/register")
+def register_notification_device(
+    req: DeviceRegistrationRequest,
+    user_id: str = Depends(require_firebase_user),
+):
+    """Register or rotate an Android FCM token for the authenticated Firebase user."""
+    try:
+        return device_token_registry.register(
+            user_id=user_id, device_id=req.device_id,
+            platform=req.platform, token=req.fcm_token,
+        )
+    except DeviceRegistryConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/devices")
+def list_notification_devices(user_id: str = Depends(require_firebase_user)):
+    """List only the authenticated user's device metadata; never returns FCM tokens."""
+    return {"devices": device_token_registry.list_devices(user_id)}
+
+
+@app.delete("/devices/{device_id}")
+def remove_notification_device(
+    device_id: str,
+    user_id: str = Depends(require_firebase_user),
+):
+    """Remove a device only from the authenticated user's registry."""
+    if not device_token_registry.remove(user_id, device_id):
+        raise HTTPException(status_code=404, detail="Device not found.")
+    return {"device_id": device_id, "removed": True}
 
 
 @app.get("/scanner/notification-status")
