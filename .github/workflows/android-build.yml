@@ -65,6 +65,7 @@ jobs:
           PY
 
       - name: Validate backend URL for installable APK
+        if: github.event_name == 'workflow_dispatch'
         env:
           API_BASE_URL: ${{ inputs.api_base_url }}
         run: |
