@@ -109,5 +109,32 @@ class InstrumentMasterTests(unittest.TestCase):
             master.refresh_fyers(["BAD_MASTER"])
 
 
+    def test_cache_is_reloaded_after_master_object_restart(self):
+        cache_dir = tempfile.mkdtemp()
+        first = InstrumentMaster(cache_dir=cache_dir)
+        item = normalize_groww_row({
+            "exchange": "NSE", "groww_symbol": "NSE-RELIANCE",
+            "name": "Reliance Industries", "instrument_type": "EQ",
+            "segment": "CASH", "isin": "INE002A01018"
+        })
+        raw_csv = (
+            "exchange,exchange_token,trading_symbol,groww_symbol,name,instrument_type,segment,isin,lot_size,tick_size\\n"
+            "NSE,2885,RELIANCE,NSE-RELIANCE,Reliance Industries,EQ,CASH,INE002A01018,1,0.05\\n"
+        )
+        fetched = "2026-12-12T00:00:00+00:00"
+        first._save_cache("GROWW", raw_csv)
+        # Keep the fixture independent from wall-clock and exercise the actual
+        # cache rehydration path using the cache metadata's fetch timestamp.
+        import json
+        from pathlib import Path
+        cache_file = Path(cache_dir) / "GROWW.json"
+        payload = json.loads(cache_file.read_text())
+        payload["fetched_at"] = fetched
+        cache_file.write_text(json.dumps(payload))
+        second = InstrumentMaster(cache_dir=cache_dir)
+        self.assertEqual(len(second.search("Reliance", provider="groww")), 1)
+        self.assertIn("GROWW", second.status()["sources"])
+
+
 if __name__ == "__main__":
     unittest.main()
