@@ -13,6 +13,13 @@ paths:
       responses:
         "200":
           description: Service is running
+  /providers:
+    get:
+      operationId: getProviderCapabilities
+      summary: Get read-only broker integration and capability status
+      responses:
+        "200":
+          description: Provider implementation and capability status; permissions and live connectivity may remain unverified
   /market/india/session:
     get:
       operationId: classifyIndianCashMarketSession
