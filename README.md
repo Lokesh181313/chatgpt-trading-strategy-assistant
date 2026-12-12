@@ -100,3 +100,13 @@ Use exact symbol identifiers and supported candle intervals from Groww's current
 - Configure secrets in the hosting provider's environment-variable settings.
 - This backend is market-data-only. Trades must be placed manually.
 - No strategy score is a win probability, and no historical result guarantees future performance.
+
+
+## Live streaming foundation
+
+The repository includes optional SDK-backed streaming adapters in `streaming_adapters.py`:
+- Groww Feed for LTP, index-value and market-depth subscriptions. Instrument exchange tokens must come from the current Groww instrument master.
+- FYERS Data WebSocket for symbol updates or five-level depth updates. The account's symbol subscription limit must be respected.
+- `live_market.py` normalizes tick timestamps and LTP, stores latest ticks in a thread-safe in-process store, marks unknown/stale timestamps explicitly, and supports user-configured percentage-move threshold alerts.
+
+The stream adapters are not automatically started by the API. No live connection, notification delivery, complete-market coverage or alert delivery is claimed until credentials, plan entitlements, deployment lifecycle, symbol mapping and end-to-end feed tests are completed. In-process state is not durable across restarts. Do not treat a threshold alert as a forecast or a trade recommendation.
