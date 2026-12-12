@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Indian Market Intelligence API
-  version: 2.3.0
+  version: 2.4.0
   description: Read-only Groww and FYERS market data and India cash-market session clock classification. No order execution.
 servers:
   - url: https://YOUR-RENDER-SERVICE.onrender.com
@@ -188,6 +188,30 @@ paths:
       responses:
         "200":
           description: Selected rotating batch, ranked results and scan-history summary
+  /scanner/notifications/dispatch:
+    post:
+      operationId: dispatchScannerNotifications
+      summary: Manually dispatch a bounded batch of due notification outbox records
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 50
+        - name: X-Notification-Settings-Key
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Actual dispatcher outcomes for this manually requested batch
+        "401":
+          description: Notification settings key rejected
+        "503":
+          description: Dispatch is locked until a server-side key is configured
   /scanner/notification-status:
     get:
       operationId: getScannerNotificationStatus
