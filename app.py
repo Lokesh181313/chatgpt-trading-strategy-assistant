@@ -29,6 +29,7 @@ from request_control import controller_from_environment
 from background_scan_worker import BackgroundScanWorker
 from scan_alerts import ScanAlertStore
 from notification_delivery import NotificationDeliveryStore
+from fcm_dispatcher import FCMTopicDispatcher
 
 load_dotenv()
 instrument_master = InstrumentMaster()
@@ -498,7 +499,46 @@ def get_scanner_history(limit: int = 100, provider: Literal["groww", "fyers"] | 
 @app.get("/scanner/notification-status")
 def scanner_notification_status():
     """Report notification preferences and outbox state; no delivery is implied."""
-    return notification_delivery_store.status()
+    status = notification_delivery_store.status()
+    status["preferences"]["available_channels"] = (
+        ["push"] if FCMTopicDispatcher.configured() else []
+    )
+    status["fcm"] = {
+        "configured": FCMTopicDispatcher.configured(),
+        "mode": "TOPIC_PUSH" if FCMTopicDispatcher.configured() else "DISABLED",
+    }
+    return status
+
+
+@app.post("/scanner/notifications/dispatch")
+def dispatch_scanner_notifications(
+    limit: int = 50,
+    x_notification_settings_key: str | None = Header(default=None),
+):
+    """Manually dispatch due outbox records; no scheduler invokes this endpoint."""
+    expected_key = os.getenv("NOTIFICATION_SETTINGS_KEY")
+    if not expected_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Notification dispatch is locked until NOTIFICATION_SETTINGS_KEY is configured.",
+        )
+    if not x_notification_settings_key or not hmac.compare_digest(
+        x_notification_settings_key, expected_key
+    ):
+        raise HTTPException(status_code=401, detail="Invalid notification dispatch authorization.")
+    if not 1 <= limit <= 500:
+        raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
+    dispatchers = {}
+    if FCMTopicDispatcher.configured():
+        dispatchers["push"] = FCMTopicDispatcher(scan_alert_store)
+    return {
+        "delivery": notification_delivery_store.dispatch_due(
+            dispatchers=dispatchers, limit=limit
+        ),
+        "automatic_delivery": False,
+        "fcm_configured": FCMTopicDispatcher.configured(),
+        "note": "Only this manually requested batch is processed; no background notification worker is enabled.",
+    }
 
 
 @app.put("/scanner/notification-preferences")
