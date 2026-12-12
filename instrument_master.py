@@ -161,6 +161,17 @@ def normalize_fyers_row(symbol: str, row: dict, master_name: str) -> Instrument 
     option_type = _clean(row.get("optType"))
     expiry = _date(row.get("expiryDate"))
     raw_type = _clean(row.get("exInstType"))
+    # FYERS numeric instrument-type codes are not stable across asset classes;
+    # prefer explicit symbology supplied by the authoritative master.
+    upper_ticker = ticker.upper()
+    if option_type in {"CE", "PE"}:
+        raw_type = "OPTION"
+    elif upper_ticker.endswith("FUT") or (expiry and option_type not in {"CE", "PE"}):
+        raw_type = "FUTURE"
+    elif upper_ticker.endswith("-INDEX"):
+        raw_type = "INDEX"
+    elif any(upper_ticker.endswith(suffix) for suffix in ("-EQ", "-BE", "-BZ", "-A", "-B", "-T")):
+        raw_type = "EQUITY"
     typ = _instrument_type(raw_type, option_type, expiry)
     underlying = _clean(row.get("underSym")) or _clean(row.get("exSymbol"))
     isin = _clean(row.get("isin"))
