@@ -23,7 +23,7 @@ The endpoint converts the supplied timezone-aware timestamp to India time and cl
 
 ## Provider status
 
-`GET /providers` reports the integration state and implemented endpoint coverage for Groww and FYERS. A configured credential is not proof of a successful connection or account entitlement. Provider permissions are marked `NOT_VERIFIED` until an authenticated capability check is implemented. FYERS REST quote snapshots and historical candles are implemented, but credentials, account permissions and connectivity remain unverified. FYERS streaming WebSocket, market depth and tick-by-tick ingestion are not implemented. The quote snapshot contains LTP and OHLC-related fields; it is not a persistent live stream. Order execution is disabled for all providers.
+`GET /providers` reports the integration state and implemented endpoint coverage for Groww and FYERS. A configured credential is not proof of a successful connection or account entitlement. Provider permissions are marked `NOT_VERIFIED` until an authenticated capability check is implemented. FYERS REST quote snapshots and historical candles are implemented, but credentials, account permissions and connectivity remain unverified. FYERS and Groww streaming adapters have been added, but their account permissions and end-to-end live connectivity remain unverified. Tick-by-tick ingestion is not implemented. The quote snapshot contains LTP and OHLC-related fields; it is not a persistent live stream. Order execution is disabled for all providers.
 
 ## Configuration
 
@@ -50,7 +50,7 @@ uvicorn app:app --reload
 ## Render deployment
 
 - Runtime: Docker (use the repository Dockerfile)
-- Environment variables: `GROWW_ACCESS_TOKEN`, `FYERS_CLIENT_ID`, `FYERS_ACCESS_TOKEN` (set only the providers you use)
+- Environment variables: `GROWW_ACCESS_TOKEN`, `FYERS_CLIENT_ID`, `FYERS_ACCESS_TOKEN`, `INSTRUMENT_MASTER_REFRESH_KEY` (set only the providers you use; use a long random refresh key)
 - Health check path: `/health`
 
 ## API endpoints
@@ -61,6 +61,9 @@ uvicorn app:app --reload
 | GET | `/health` | Health check |
 | GET | `/market/india/session` | India cash-market clock-window classification |
 | GET | `/providers` | Broker integration, credential-configuration and capability status |
+| GET | `/instruments/status` | Instrument-master source freshness and counts |
+| GET | `/instruments/search` | Search locally loaded official instrument masters |
+| POST | `/instruments/refresh` | Refresh official masters using private `X-Refresh-Key` header |
 | GET | `/market-data/stream/status` | In-process stream runtime status |
 | GET | `/market-data/stream/latest` | Latest normalized tick(s) received by this process |
 | GET | `/market-data/stream/alerts` | Local percentage-move threshold alerts |
@@ -104,6 +107,10 @@ Use exact symbol identifiers and supported candle intervals from Groww's current
 - This backend is market-data-only. Trades must be placed manually.
 - No strategy score is a win probability, and no historical result guarantees future performance.
 
+
+## Instrument master
+
+The instrument master uses the official Groww combined CSV and FYERS segment-specific JSON masters. Refresh is manual and protected by `INSTRUMENT_MASTER_REFRESH_KEY`; set the same secret in the deployment environment and send it in the `X-Refresh-Key` header. `POST /instruments/refresh?provider=all` loads Groww plus the supported FYERS segment masters. Search the loaded records with `GET /instruments/search?q=RELIANCE`. Equity cross-broker matching uses ISIN where available; derivatives use exchange, underlying, expiry, strike and option type. Ambiguous duplicate provider symbols are quarantined rather than silently selected. The cache falls back to the last successful master and marks it `STALE_CACHE` if refresh fails. Default cache location is `/tmp`, which may not survive deployment restarts.
 
 ## Live streaming foundation
 
