@@ -212,3 +212,8 @@ Authenticated users can manage their own subscriptions using:
 The scanner queues a historical alert only for users who enabled private notifications, subscribed to that exact symbol, and meet their severity threshold. Delivery uses direct FCM registration tokens owned by that Firebase UID; it does not use topic broadcasts. Per-device delivery records prevent successfully sent devices from being resent when another device needs retry.
 
 An administrator can manually process a batch with `POST /notifications/private/dispatch` and the private `X-Notification-Settings-Key`. This is manual dispatch only: no background dispatcher is enabled, and a successful FCM API response confirms provider acceptance, not that a phone displayed the notification. Keep `PRIVATE_NOTIFICATION_DB`, `DEVICE_TOKENS_DB`, and their encryption key on the persistent disk. Private delivery is not production-verified until Firebase project credentials and real Android device tokens are configured and an end-to-end test succeeds.
+
+
+### Android app integration guide
+
+The backend repository does not yet contain an Android Gradle project. See [docs/android-client-integration.md](docs/android-client-integration.md) for Firebase Android setup, authenticated device registration, token rotation, private notification preferences, Kotlin integration outline, and release acceptance tests. Use a non-production preview deployment first; never put Firebase service-account credentials or backend admin/encryption keys in the mobile app.
