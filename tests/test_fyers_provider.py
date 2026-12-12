@@ -1,0 +1,102 @@
+import json
+import unittest
+from datetime import datetime, timezone
+from unittest.mock import Mock, patch
+
+from fyers_client import FyersAPIError, FyersClient
+from fyers_provider import FyersProvider
+from provider_factory import get_market_data_provider
+
+
+class FakeHTTPResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return json.dumps(self.payload).encode("utf-8")
+
+
+class FyersClientTests(unittest.TestCase):
+    def setUp(self):
+        self.client = FyersClient(client_id="APP-100", access_token="test-token")
+
+    @patch("fyers_client.urlopen")
+    def test_quotes_builds_authorized_request(self, mocked_urlopen):
+        mocked_urlopen.return_value = FakeHTTPResponse(
+            {"s": "ok", "d": [{"n": "NSE:SBIN-EQ", "s": "ok", "v": {"lp": 100}}]}
+        )
+        result = self.client.get_quotes(["NSE:SBIN-EQ"])
+        self.assertEqual(result["s"], "ok")
+        request = mocked_urlopen.call_args.args[0]
+        self.assertEqual(request.get_header("Authorization"), "APP-100:test-token")
+        self.assertIn("/quotes?", request.full_url)
+
+    @patch("fyers_client.urlopen")
+    def test_history_maps_interval_and_fno_oi_flags(self, mocked_urlopen):
+        mocked_urlopen.return_value = FakeHTTPResponse({"s": "ok", "candles": []})
+        result = self.client.get_historical_candles(
+            "NSE:NIFTY26DECFUT",
+            "2026-12-01",
+            "2026-12-05",
+            "5minute",
+            segment="FNO",
+        )
+        self.assertEqual(result["candles"], [])
+        request = mocked_urlopen.call_args.args[0]
+        self.assertIn("resolution=5", request.full_url)
+        self.assertIn("cont_flag=1", request.full_url)
+        self.assertIn("oi_flag=1", request.full_url)
+
+    def test_naive_datetime_is_interpreted_as_india_local_time(self):
+        epoch = FyersClient._to_epoch(datetime(2026, 12, 1, 9, 15))
+        expected = int(datetime(2026, 12, 1, 3, 45, tzinfo=timezone.utc).timestamp())
+        self.assertEqual(epoch, expected)
+
+    def test_invalid_resolution_rejected(self):
+        with self.assertRaisesRegex(ValueError, "resolution"):
+            self.client.get_historical_candles(
+                "NSE:SBIN-EQ", "2026-12-01", "2026-12-02", "7minute"
+            )
+
+    def test_missing_credentials_rejected_without_network(self):
+        client = FyersClient(client_id="", access_token="")
+        with self.assertRaisesRegex(FyersAPIError, "must be configured"):
+            client.get_quotes(["NSE:SBIN-EQ"])
+
+    @patch("fyers_client.urlopen")
+    def test_api_error_is_not_treated_as_success(self, mocked_urlopen):
+        mocked_urlopen.return_value = FakeHTTPResponse(
+            {"s": "error", "code": -8, "message": "Could not authenticate the user"}
+        )
+        with self.assertRaisesRegex(FyersAPIError, "code=-8"):
+            self.client.get_quotes(["NSE:SBIN-EQ"])
+
+
+class FyersProviderTests(unittest.TestCase):
+    def test_factory_returns_fyers_provider(self):
+        self.assertIsInstance(get_market_data_provider("FYERS"), FyersProvider)
+
+    def test_provider_wraps_quote_payload(self):
+        client = Mock()
+        client.get_quotes.return_value = {"s": "ok", "d": []}
+        provider = FyersProvider(client=client)
+        result = provider.get_ltp(["NSE:SBIN-EQ"])
+        self.assertEqual(result.provider, "fyers")
+        self.assertEqual(result.data_type, "QUOTE_SNAPSHOT")
+        self.assertEqual(result.payload, {"s": "ok", "d": []})
+
+    def test_ohlc_uses_quote_snapshot_with_ohlc_fields(self):
+        client = Mock()
+        client.get_quotes.return_value = {"s": "ok", "d": []}
+        result = FyersProvider(client=client).get_ohlc(["NSE:SBIN-EQ"])
+        self.assertEqual(result.data_type, "OHLC_QUOTE_SNAPSHOT")
+
+
+if __name__ == "__main__":
+    unittest.main()
