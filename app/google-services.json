@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "790401351783",
+    "project_id": "market-intelligence-fecd3",
+    "storage_bucket": "market-intelligence-fecd3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:790401351783:android:e1df26dc7fc0d035e514c2",
+        "android_client_info": {
+          "package_name": "com.marketintelligence.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA_FpC5Cxx-0j1teWWweXtzAIbyOYBj5-Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
