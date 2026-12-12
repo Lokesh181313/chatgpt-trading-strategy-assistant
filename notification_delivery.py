@@ -115,7 +115,7 @@ class NotificationDeliveryStore:
             db.commit()
         return {
             "queued": inserted,
-            "not_configured": inserted,
+            "awaiting_dispatch": inserted,
             "duplicates_suppressed": len(rows) - inserted,
             "note": "No channel dispatcher is registered; no external notification was sent.",
         }
@@ -160,7 +160,7 @@ class NotificationDeliveryStore:
                     status = "RETRY_WAIT"
                     next_at = (now_dt + timedelta(seconds=delay)).isoformat()
                     waiting += 1
-                with self._connect() as db:
+                with closing(self._connect()) as db:
                     db.execute("""
                         UPDATE notification_outbox
                         SET status=?,attempts=?,next_attempt_at=?,
