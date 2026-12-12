@@ -200,3 +200,15 @@ A Firebase Cloud Messaging HTTP v1 topic dispatcher is available for the `push` 
 The backend now exposes `POST /devices/register`, `GET /devices`, and `DELETE /devices/{device_id}`. These routes require a Firebase Authentication ID token in the `Authorization: Bearer` header. The server verifies the token (including revocation checks) and derives the user ID from the verified claims; clients cannot submit or choose another user ID. FCM tokens are encrypted at rest with Fernet using `DEVICE_TOKEN_ENCRYPTION_KEY`; API responses list device metadata only and never return tokens. Token rotation is supported for the same user/device, a token already bound to another device/user is rejected, and each user is limited to 10 registered devices.
 
 Configure `DEVICE_TOKEN_ENCRYPTION_KEY` as a private Fernet key and persist `DEVICE_TOKENS_DB` on the Render persistent disk. The same Firebase service-account JSON used for Firebase Admin verification must be configured privately as `FCM_SERVICE_ACCOUNT_JSON`. Back up the encryption key securely: losing it makes stored device tokens undecryptable. This registration milestone does not yet connect the user-scoped device registry to a private per-user notification dispatcher. Topic push remains broadcast-only and disabled without explicit acknowledgement.
+
+
+### Private, user-specific push preferences and delivery
+
+Authenticated users can manage their own subscriptions using:
+- `GET /notifications/private/preferences`
+- `PUT /notifications/private/preferences` with `enabled`, `min_severity` (`MEDIUM` or `HIGH`), and up to 100 broker-native/canonical `symbols`.
+- `GET /notifications/private/status` returns only that Firebase user's outbox counts.
+
+The scanner queues a historical alert only for users who enabled private notifications, subscribed to that exact symbol, and meet their severity threshold. Delivery uses direct FCM registration tokens owned by that Firebase UID; it does not use topic broadcasts. Per-device delivery records prevent successfully sent devices from being resent when another device needs retry.
+
+An administrator can manually process a batch with `POST /notifications/private/dispatch` and the private `X-Notification-Settings-Key`. This is manual dispatch only: no background dispatcher is enabled, and a successful FCM API response confirms provider acceptance, not that a phone displayed the notification. Keep `PRIVATE_NOTIFICATION_DB`, `DEVICE_TOKENS_DB`, and their encryption key on the persistent disk. Private delivery is not production-verified until Firebase project credentials and real Android device tokens are configured and an end-to-end test succeeds.
