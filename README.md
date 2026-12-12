@@ -1,6 +1,6 @@
 # Indian Market Intelligence API (Read-Only Foundation)
 
-A FastAPI backend that currently connects to Groww for read-only market data and provides India cash-market session-clock utilities. FYERS and additional research providers are planned; they are not implemented yet.
+A FastAPI backend with read-only Groww and FYERS market-data adapters and India cash-market session-clock utilities. Provider credentials, account entitlements and live connectivity must still be verified in the user's broker accounts.
 
 ## Current features
 - Groww last-traded price (LTP)
@@ -9,8 +9,8 @@ A FastAPI backend that currently connects to Groww for read-only market data and
 - Existing session tagging and session high/low calculations
 - India cash-market session clock classification in Asia/Kolkata
 - Broker capability/status endpoint that distinguishes implemented integrations from unverified account permissions and live connectivity
-- Provider-neutral read-only data interface and Groww adapter
-- Common market-data endpoints for LTP, OHLC and historical candles; payloads remain provider-native until instrument/schema normalization is implemented
+- Provider-neutral read-only data interface with Groww and FYERS REST adapters
+- Common market-data endpoints for LTP, OHLC quote snapshots and historical candles; payloads remain provider-native until full instrument/schema normalization is implemented
 - Read-only integration: no order placement, modification, or cancellation
 
 ## India market session endpoint
@@ -23,15 +23,17 @@ The endpoint converts the supplied timezone-aware timestamp to India time and cl
 
 ## Provider status
 
-`GET /providers` reports the integration state and implemented endpoint coverage for Groww and FYERS. A configured credential is not proof of a successful connection or account entitlement. Provider permissions are marked `NOT_VERIFIED` until an authenticated capability check is implemented. FYERS is currently listed as `NOT_IMPLEMENTED`. Order execution is disabled for all providers.
+`GET /providers` reports the integration state and implemented endpoint coverage for Groww and FYERS. A configured credential is not proof of a successful connection or account entitlement. Provider permissions are marked `NOT_VERIFIED` until an authenticated capability check is implemented. FYERS REST quote snapshots and historical candles are implemented, but credentials, account permissions and connectivity remain unverified. FYERS streaming WebSocket, market depth and tick-by-tick ingestion are not implemented. Order execution is disabled for all providers.
 
 ## Configuration
 
-Set the Groww access token as an environment variable named `GROWW_ACCESS_TOKEN`.
+Set `GROWW_ACCESS_TOKEN` for Groww. For FYERS, set both `FYERS_CLIENT_ID` and `FYERS_ACCESS_TOKEN`.
 For local development, create a private `.env` file in the project root:
 
 ```env
 GROWW_ACCESS_TOKEN=your_groww_access_token
+FYERS_CLIENT_ID=your_fyers_app_id
+FYERS_ACCESS_TOKEN=your_fyers_access_token
 ```
 
 Never commit `.env` or share the token. The repository's `.gitignore` excludes `.env`.
@@ -48,7 +50,7 @@ uvicorn app:app --reload
 ## Render deployment
 
 - Runtime: Docker (use the repository Dockerfile)
-- Environment variable: `GROWW_ACCESS_TOKEN`
+- Environment variables: `GROWW_ACCESS_TOKEN`, `FYERS_CLIENT_ID`, `FYERS_ACCESS_TOKEN` (set only the providers you use)
 - Health check path: `/health`
 
 ## API endpoints
