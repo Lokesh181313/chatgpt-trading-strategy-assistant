@@ -56,7 +56,7 @@ class ScanAlertStore:
 
     def record_scan_results(self, provider: str, results: list[dict]) -> dict:
         created = datetime.now(timezone.utc).isoformat()
-        rows, skipped, seen = [], 0, set()
+        rows, created_alerts, skipped, seen = [], [], 0, set()
         for result in results:
             signal = str(result.get("signal", "")).upper()
             symbol = str(result.get("symbol", "")).strip().upper()
@@ -85,6 +85,11 @@ class ScanAlertStore:
                 severity, score, as_of, "HISTORICAL",
                 "REVIEW_REQUIRED", json.dumps(evidence, sort_keys=True, default=str),
             ))
+            created_alerts.append({
+                "fingerprint": fingerprint, "provider": provider.lower(),
+                "symbol": symbol, "signal": signal, "severity": severity,
+                "score": score, "as_of": as_of, "data_freshness": "HISTORICAL",
+            })
         inserted = 0
         with self._lock, closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
@@ -106,6 +111,7 @@ class ScanAlertStore:
             "created": inserted, "duplicates_suppressed": len(rows) - inserted,
             "skipped": skipped, "stored": total,
             "notification_delivery": "NOT_CONFIGURED",
+            "created_alerts": created_alerts,
         }
 
     def list_alerts(self, limit: int = 100, provider: str | None = None,
