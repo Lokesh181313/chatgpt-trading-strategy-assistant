@@ -15,7 +15,7 @@ _PROVIDER_DEFINITIONS = {
             "historical_candles": "IMPLEMENTED",
             "market_depth": "NOT_IMPLEMENTED",
             "tick_by_tick": "NOT_IMPLEMENTED",
-            "streaming_websocket": "NOT_IMPLEMENTED",
+            "streaming_feed": "IMPLEMENTED_ADAPTER_PENDING_ACCOUNT_VERIFICATION",
             "order_execution": "DISABLED",
         },
     },
