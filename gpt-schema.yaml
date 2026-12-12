@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Indian Market Intelligence API
-  version: 2.1.0
+  version: 2.2.0
   description: Read-only Groww and FYERS market data and India cash-market session clock classification. No order execution.
 servers:
   - url: https://YOUR-RENDER-SERVICE.onrender.com
@@ -188,6 +188,30 @@ paths:
       responses:
         "200":
           description: Selected rotating batch, ranked results and scan-history summary
+  /scanner/alerts:
+    get:
+      operationId: getTechnicalScanAlerts
+      summary: List persistent deduplicated technical scan review alerts
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+        - name: provider
+          in: query
+          schema:
+            type: string
+            enum: [groww, fyers]
+        - name: severity
+          in: query
+          schema:
+            type: string
+            enum: [MEDIUM, HIGH]
+      responses:
+        "200":
+          description: Historical scan alerts requiring manual review; no notification delivery is implied
   /scanner/history:
     get:
       operationId: getScannerHistory
