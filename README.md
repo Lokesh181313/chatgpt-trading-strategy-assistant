@@ -138,3 +138,8 @@ The scanner deliberately evaluates only the candles supplied by the caller. It d
 ### Bounded instrument-universe scanner
 
 `POST /scanner/universe/fetch` selects a stable page from the loaded official instrument master, then fetches and scans historical candles for up to 50 instruments. Filters include provider (`groww` or `fyers`), exchange, instrument type, optional text query and pagination offset. Defaults target NSE equities. Use the returned `universe.total`, `offset` and `has_more` fields to request subsequent pages. The endpoint scans only instruments already loaded in the selected broker master; refresh it using the protected `/instruments/refresh` route first. Requests are sequential and bounded to avoid uncontrolled API bursts. This is not yet a scheduled full-market scan; broker rate limits, historical data windows, account entitlements and current-candle completion still apply.
+
+
+### Automatic rotating scanner and scan history
+
+`POST /scanner/universe/rotate` automatically selects the next page of the filtered official instrument master; the caller no longer supplies an offset. The cursor advances in bounded batches and wraps to the beginning after the last page. `GET /scanner/history` returns recent per-symbol historical scan records and `GET /scanner/rotation/status` exposes cursor and history status. Duplicate symbols within one scan batch are suppressed. The coordinator currently stores cursors and up to 1,000 history records in process memory only: state resets on restart and is not shared across multiple workers or replicas. Use one worker until persistent shared storage is added. This remains request-triggered historical scanning, not an always-running scheduler or live alert service.
