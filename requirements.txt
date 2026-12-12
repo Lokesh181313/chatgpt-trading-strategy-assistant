@@ -5,3 +5,5 @@ fyers-apiv3
 growwapi
 google-auth
 requests
+cryptography
+firebase-admin
