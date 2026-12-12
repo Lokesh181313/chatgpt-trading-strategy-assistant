@@ -225,6 +225,31 @@ class InstrumentMaster:
         self._lock = RLock()
         self._records: dict[str, dict[str, Instrument]] = {}
         self._source_status: dict[str, dict] = {}
+        self._load_existing_caches()
+
+    def _load_existing_caches(self):
+        """Rehydrate the last successful masters after a process restart."""
+        for name in ["GROWW", *FYERS_MASTERS.keys()]:
+            cached = self._load_cache(name)
+            if not cached:
+                continue
+            content, fetched_at = cached
+            try:
+                records = (
+                    parse_groww_csv(content) if name == "GROWW"
+                    else parse_fyers_json(content, name)
+                )
+                if not records:
+                    continue
+                self._replace_source(name, records, fetched_at)
+                try:
+                    fetched_date = datetime.fromisoformat(fetched_at).date()
+                except ValueError:
+                    fetched_date = date.min
+                if fetched_date != date.today():
+                    self._source_status[name]["status"] = "STALE_CACHE"
+            except (ValueError, TypeError, KeyError):
+                self._source_status[name] = {"status": "CACHE_INVALID"}
 
     def _download(self, url: str) -> str:
         request = urllib.request.Request(url, headers={"User-Agent": "IndianMarketIntelligence/1.0"})
