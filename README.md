@@ -1,15 +1,25 @@
-# Groww Trading Strategy Assistant (Read-Only)
+# Indian Market Intelligence API (Read-Only Foundation)
 
-A FastAPI backend that connects to Groww for market-data retrieval. This version is Groww-only and does not connect to cTrader.
+A FastAPI backend that currently connects to Groww for read-only market data and provides India cash-market session-clock utilities. FYERS and additional research providers are planned; they are not implemented yet.
 
-## Features
-- Live last-traded price (LTP)
-- Current-session OHLC snapshots
-- Historical candles
-- Session tagging and session high/low calculations
+## Current features
+- Groww last-traded price (LTP)
+- Groww current-session OHLC snapshots
+- Groww historical candles
+- Existing session tagging and session high/low calculations
+- India cash-market session clock classification in Asia/Kolkata
 - Read-only integration: no order placement, modification, or cancellation
 
+## India market session endpoint
+
+`GET /market/india/session?timestamp=2026-12-14T04:00:00Z&exchange=NSE`
+
+The endpoint converts the supplied timezone-aware timestamp to India time and classifies the clock window as pre-open, regular session, post-close, weekend, or outside the cash-session windows.
+
+**Important:** This is a clock-window classification only. It does not confirm exchange operation on a date. Exchange holidays and special sessions must be checked against an authoritative exchange calendar before any live alert or trading decision relies on market-open status.
+
 ## Configuration
+
 Set the Groww access token as an environment variable named `GROWW_ACCESS_TOKEN`.
 For local development, create a private `.env` file in the project root:
 
@@ -19,15 +29,17 @@ GROWW_ACCESS_TOKEN=your_groww_access_token
 
 Never commit `.env` or share the token. The repository's `.gitignore` excludes `.env`.
 
-Groww access tokens expire daily at 6:00 AM, so generate a fresh token when required.
+Groww access-token validity and API permissions must be checked against the current Groww developer documentation and account plan.
 
 ## Run locally
+
 ```bash
 pip install -r requirements.txt
 uvicorn app:app --reload
 ```
 
 ## Render deployment
+
 - Runtime: Docker (use the repository Dockerfile)
 - Environment variable: `GROWW_ACCESS_TOKEN`
 - Health check path: `/health`
@@ -38,13 +50,15 @@ uvicorn app:app --reload
 |---|---|---|
 | GET | `/` | Service status |
 | GET | `/health` | Health check |
-| POST | `/groww/ltp` | Live prices |
-| POST | `/groww/ohlc` | Current-session OHLC |
-| POST | `/groww/historical-candles` | Historical candles |
-| POST | `/tag-sessions` | Add session labels to candles |
-| POST | `/session-levels` | Calculate session highs and lows |
+| GET | `/market/india/session` | India cash-market clock-window classification |
+| POST | `/groww/ltp` | Groww last-traded prices |
+| POST | `/groww/ohlc` | Groww current-session OHLC |
+| POST | `/groww/historical-candles` | Groww historical candles |
+| POST | `/tag-sessions` | Legacy global session labels |
+| POST | `/session-levels` | Legacy session high/low calculations |
 
 ### LTP / OHLC example
+
 ```json
 {
   "exchange_symbols": ["NSE_RELIANCE"],
@@ -53,6 +67,7 @@ uvicorn app:app --reload
 ```
 
 ### Historical candles example
+
 ```json
 {
   "exchange": "NSE",
@@ -64,9 +79,11 @@ uvicorn app:app --reload
 }
 ```
 
-Use the exact symbol identifiers and supported candle intervals from Groww's current API documentation.
+Use exact symbol identifiers and supported candle intervals from Groww's current API documentation.
 
-## Security
-- Never put API tokens in source code, README files, or GitHub commits.
+## Security and execution policy
+
+- Never put API tokens in source code, README files, logs, screenshots, or Git commits.
 - Configure secrets in the hosting provider's environment-variable settings.
-- This backend is market-data-only. Trades must be placed manually in Groww.
+- This backend is market-data-only. Trades must be placed manually.
+- No strategy score is a win probability, and no historical result guarantees future performance.
