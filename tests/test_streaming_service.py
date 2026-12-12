@@ -1,0 +1,61 @@
+import unittest
+from unittest.mock import patch
+
+from live_market import LiveMarketStore
+from streaming_service import LiveStreamService
+
+
+class FakeFyersAdapter:
+    def __init__(self, on_message, on_status=None):
+        self.on_message = on_message
+        self.on_status = on_status
+
+    def start(self, symbols, mode="SymbolUpdate"):
+        self.on_status("CONNECTED", "fake test connection")
+        self.on_message({"symbol": symbols[0], "lp": 101.5})
+
+class FakeGrowwAdapter:
+    def __init__(self, on_message, on_status=None):
+        self.on_message = on_message
+        self.on_status = on_status
+
+    def start(self, instruments, feed_type="ltp"):
+        self.on_status("CONNECTED", "fake test connection")
+        item = instruments[0]
+        self.on_message({
+            "feed_type": "ltp",
+            "data": {"ltp": {item["exchange"]: {
+                item["segment"]: {str(item["exchange_token"]): {
+                    "ltp": 88.2, "tsInMillis": 1797062400000
+                }}
+            }}}
+        })
+
+
+class LiveStreamServiceTests(unittest.TestCase):
+    @patch("streaming_service.FyersDataStream", FakeFyersAdapter)
+    def test_fyers_messages_enter_shared_tick_store(self):
+        store = LiveMarketStore()
+        service = LiveStreamService(store)
+        service.start_fyers(["NSE:SBIN-EQ"])
+        self.assertEqual(store.latest("NSE:SBIN-EQ")["ltp"], 101.5)
+
+    @patch("streaming_service.GrowwDataStream", FakeGrowwAdapter)
+    def test_groww_feed_tokens_map_to_common_symbol(self):
+        store = LiveMarketStore()
+        service = LiveStreamService(store)
+        service.start_groww([{
+            "exchange": "NSE", "segment": "CASH", "exchange_token": "2885"
+        }])
+        self.assertEqual(store.latest("NSE:CASH:2885")["ltp"], 88.2)
+
+    @patch("streaming_service.FyersDataStream", FakeFyersAdapter)
+    def test_duplicate_provider_stream_start_is_rejected(self):
+        service = LiveStreamService()
+        service.start_fyers(["NSE:SBIN-EQ"])
+        with self.assertRaisesRegex(RuntimeError, "already been started"):
+            service.start_fyers(["NSE:SBIN-EQ"])
+
+
+if __name__ == "__main__":
+    unittest.main()
