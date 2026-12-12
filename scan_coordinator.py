@@ -43,6 +43,10 @@ class ScanCoordinator:
                 CREATE INDEX IF NOT EXISTS idx_scan_history_id
                     ON scan_history(id DESC);
             """)
+            db.execute("""
+                DELETE FROM scan_history WHERE id NOT IN
+                (SELECT id FROM scan_history ORDER BY id DESC LIMIT ?)
+            """, (self.history_limit,))
 
     def _connect(self):
         db = sqlite3.connect(self.database_path, timeout=15, isolation_level=None)
