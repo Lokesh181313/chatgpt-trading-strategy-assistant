@@ -28,7 +28,7 @@ The endpoint converts the supplied timezone-aware timestamp to India time and cl
 
 ## Configuration
 
-Set `GROWW_ACCESS_TOKEN` for Groww. For FYERS, set both `FYERS_CLIENT_ID` and `FYERS_ACCESS_TOKEN`.
+Set `GROWW_ACCESS_TOKEN` for Groww. For FYERS OAuth, set `FYERS_CLIENT_ID`, `FYERS_APP_SECRET`, and the exact registered `FYERS_REDIRECT_URI` (your Render URL ending in `/fyers/auth/callback`). The backend encrypts the resulting access token in `FYERS_TOKEN_DB`; do not set or paste an access token manually.
 For local development, create a private `.env` file in the project root:
 
 ```env
@@ -64,7 +64,7 @@ uvicorn app:app --reload
 ## Render deployment
 
 - Runtime: Docker (use the repository Dockerfile)
-- Environment variables: `GROWW_ACCESS_TOKEN`, `FYERS_CLIENT_ID`, `FYERS_ACCESS_TOKEN`, `INSTRUMENT_MASTER_REFRESH_KEY` (set only the providers you use; use a long random refresh key)
+- Environment variables: `GROWW_ACCESS_TOKEN`, `FYERS_CLIENT_ID`, `FYERS_APP_SECRET`, `FYERS_REDIRECT_URI`, `INSTRUMENT_MASTER_REFRESH_KEY` (set only the providers you use; use a long random refresh key)
 - Health check path: `/health`
 
 ## API endpoints
@@ -74,7 +74,7 @@ uvicorn app:app --reload
 | GET | `/` | Service status |
 | GET | `/health` | Health check |
 | GET | `/market/india/session` | India cash-market clock-window classification |
-| GET | `/providers` | Broker integration, credential-configuration and capability status |
+| GET | `/providers` | Broker integration, credential-configuration and capability status |\n| GET | `/fyers/auth/status` | FYERS OAuth configuration status (no secrets or tokens) |\n| GET | `/fyers/auth/login` | Start daily user-authorized FYERS login and 2FA |\n| GET | `/fyers/auth/callback` | Validate OAuth state and encrypt the returned token |
 | GET | `/instruments/status` | Instrument-master source freshness and counts |
 | GET | `/instruments/search` | Search locally loaded official instrument masters |
 | POST | `/instruments/refresh` | Refresh official masters using private `X-Refresh-Key` header |
@@ -217,3 +217,8 @@ An administrator can manually process a batch with `POST /notifications/private/
 ### Android app integration guide
 
 The backend repository does not yet contain an Android Gradle project. See [docs/android-client-integration.md](docs/android-client-integration.md) for Firebase Android setup, authenticated device registration, token rotation, private notification preferences, Kotlin integration outline, and release acceptance tests. Use a non-production preview deployment first; never put Firebase service-account credentials or backend admin/encryption keys in the mobile app.
+
+
+### FYERS daily OAuth login
+
+Configure `FYERS_CLIENT_ID`, `FYERS_APP_SECRET`, and `FYERS_REDIRECT_URI` as private Render variables. Register the exact same redirect URI in the FYERS API Dashboard; it must point to this backend at `/fyers/auth/callback`. Configure `FYERS_TOKEN_DB` on the Render persistent disk. Open `/fyers/auth/login` after 6:30 AM on each trading day, complete FYERS login and 2FA, and let the callback exchange the one-time authorization code. The access token is encrypted at rest using a key derived from the server-only app secret and is never returned by an API route. A successful callback only confirms token issuance; verify the provider status and a read-only quote request before relying on market data. Never automate or bypass the daily user login/2FA.
