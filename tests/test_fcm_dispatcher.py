@@ -28,6 +28,14 @@ class FCMDispatcherTests(unittest.TestCase):
         with self.assertRaises(FCMConfigurationError):
             dispatcher({"alert_fingerprint": "known"})
 
+    def test_valid_topic_requires_explicit_broadcast_acknowledgement(self):
+        self.assertFalse(
+            FCMTopicDispatcher.configured('{"type":"service_account"}', "project-123", "market-alerts", False)
+        )
+        self.assertTrue(
+            FCMTopicDispatcher.configured('{"type":"service_account"}', "project-123", "market-alerts", True)
+        )
+
     def test_rejects_invalid_topic(self):
         self.assertFalse(FCMTopicDispatcher.configured("{}", "project", "bad topic"))
 
