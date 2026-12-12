@@ -20,6 +20,11 @@ on:
       - "gradle.properties"
       - ".github/workflows/android-build.yml"
   workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "Deployed development backend URL (for example https://your-dev-service.onrender.com)"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -58,10 +63,33 @@ jobs:
           print("Firebase Android package configuration verified.")
           PY
 
-      - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+      - name: Validate backend URL for installable APK
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url }}
+        run: |
+          python - <<'PY'
+          import os
+          from urllib.parse import urlparse
+          value = os.environ["API_BASE_URL"].strip().rstrip("/")
+          parsed = urlparse(value)
+          if parsed.scheme != "https" or not parsed.netloc:
+              raise SystemExit("api_base_url must be a valid HTTPS URL.")
+          print("Development backend URL validated.")
+          PY
 
-      - name: Upload debug APK
+      - name: Build debug APK
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            gradle --no-daemon :app:assembleDebug -PAPI_BASE_URL="$API_BASE_URL"
+          else
+            gradle --no-daemon :app:assembleDebug
+          fi
+
+      - name: Upload installable debug APK
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: market-intelligence-debug-apk
