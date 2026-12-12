@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Indian Market Intelligence API
-  version: 2.2.0
+  version: 2.3.0
   description: Read-only Groww and FYERS market data and India cash-market session clock classification. No order execution.
 servers:
   - url: https://YOUR-RENDER-SERVICE.onrender.com
@@ -188,6 +188,48 @@ paths:
       responses:
         "200":
           description: Selected rotating batch, ranked results and scan-history summary
+  /scanner/notification-status:
+    get:
+      operationId: getScannerNotificationStatus
+      summary: Get deployment-wide notification preferences and outbox status
+      responses:
+        "200":
+          description: Preference and outbox state; no delivery is implied
+  /scanner/notification-preferences:
+    put:
+      operationId: updateScannerNotificationPreferences
+      summary: Update deployment-wide alert notification preferences
+      parameters:
+        - name: X-Notification-Settings-Key
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled, min_severity, channels]
+              properties:
+                enabled:
+                  type: boolean
+                min_severity:
+                  type: string
+                  enum: [MEDIUM, HIGH]
+                channels:
+                  type: array
+                  items:
+                    type: string
+                    enum: [email, push, webhook]
+      responses:
+        "200":
+          description: Preferences saved; external delivery is not enabled by this operation
+        "401":
+          description: Notification settings key rejected
+        "503":
+          description: Notification settings are locked until a server-side key is configured
   /scanner/alerts:
     get:
       operationId: getTechnicalScanAlerts
