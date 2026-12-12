@@ -35,6 +35,10 @@ For local development, create a private `.env` file in the project root:
 GROWW_ACCESS_TOKEN=your_groww_access_token
 FYERS_CLIENT_ID=your_fyers_app_id
 FYERS_ACCESS_TOKEN=your_fyers_access_token
+SCAN_STATE_DB=./data/scan_state.sqlite3
+PROVIDER_MIN_INTERVAL_SECONDS=0.25
+PROVIDER_MAX_ATTEMPTS=3
+PROVIDER_RETRY_BACKOFF_SECONDS=0.5
 ```
 
 Never commit `.env` or share the token. The repository's `.gitignore` excludes `.env`.
@@ -143,3 +147,10 @@ The scanner deliberately evaluates only the candles supplied by the caller. It d
 ### Automatic rotating scanner and scan history
 
 `POST /scanner/universe/rotate` automatically selects the next page of the filtered official instrument master; the caller no longer supplies an offset. The cursor advances in bounded batches and wraps to the beginning after the last page. `GET /scanner/history` returns recent per-symbol historical scan records and `GET /scanner/rotation/status` exposes cursor and history status. Duplicate symbols within one scan batch are suppressed. The coordinator currently stores cursors and up to 1,000 history records in process memory only: state resets on restart and is not shared across multiple workers or replicas. Use one worker until persistent shared storage is added. This remains request-triggered historical scanning, not an always-running scheduler or live alert service.
+
+
+## Scanner reliability and state
+
+The rotating scanner now stores its pagination cursors and bounded per-symbol scan history in SQLite. Configure `SCAN_STATE_DB` to an absolute path on a persistent mounted disk (for example, a Render persistent-disk mount path) if state must survive service restarts. The default `./data/scan_state.sqlite3` is local filesystem storage and may be ephemeral on hosted platforms without a persistent disk. SQLite WAL and transaction locking support multiple application workers sharing the same local database file; do not point separate hosts at an ordinary local path and expect shared state.
+
+Historical scanner requests use provider-specific pacing and bounded retries. Defaults are a 250 ms minimum interval between attempts per provider, at most three attempts, and exponential backoff starting at 500 ms. Only recognized transient/rate-limit failures (HTTP 429/5xx, rate-limit wording, timeouts and connectivity failures) are retried. Authentication/permission failures such as HTTP 401/403 are not retried. These defaults are configurable with `PROVIDER_MIN_INTERVAL_SECONDS`, `PROVIDER_MAX_ATTEMPTS` and `PROVIDER_RETRY_BACKOFF_SECONDS`. Broker plan quotas still apply; this pacing is a conservative client-side guard, not a guarantee of quota compliance. The scanner remains request-triggered and does not run on a background schedule.
