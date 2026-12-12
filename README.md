@@ -10,7 +10,8 @@ A FastAPI backend with read-only Groww and FYERS market-data adapters and India 
 - India cash-market session clock classification in Asia/Kolkata
 - Broker capability/status endpoint that distinguishes implemented integrations from unverified account permissions and live connectivity
 - Provider-neutral read-only data interface with Groww and FYERS REST adapters
-- Common market-data endpoints for LTP, OHLC quote snapshots and historical candles; payloads remain provider-native until full instrument/schema normalization is implemented
+- Common market-data endpoints for LTP, OHLC quote snapshots and historical candles
+- Batch technical scanner for caller-supplied candle histories with trend, breakout, RSI, ATR, relative-volume evidence and risk-budget sizing
 - Read-only integration: no order placement, modification, or cancellation
 
 ## India market session endpoint
@@ -120,3 +121,10 @@ The repository includes optional SDK-backed streaming adapters in `streaming_ada
 - `live_market.py` normalizes tick timestamps and LTP, stores latest ticks in a thread-safe in-process store, marks unknown/stale timestamps explicitly, and supports user-configured percentage-move threshold alerts.
 
 The stream adapters are not automatically started by the API. The coordinator in `streaming_service.py` routes provider callbacks into the shared tick store. FYERS symbol capacity defaults conservatively to 100; do not increase it unless the account is entitled. No live connection, notification delivery, complete-market coverage or alert delivery is claimed until credentials, plan entitlements, deployment lifecycle, symbol mapping and end-to-end feed tests are completed. In-process state is not durable across restarts. Do not treat a threshold alert as a forecast or a trade recommendation.
+
+
+## Technical stock scanner
+
+`POST /scanner/technical` accepts 1–200 instruments, each with at least 55 chronological OHLCV candles. It returns per-symbol evidence, BUY_WATCH / SELL_WATCH / NO_TRADE classification, ranked eligible setups, EMA20/EMA50, ATR14, RSI14, relative volume, prior-range breakout/breakdown levels, and illustrative stop/targets/quantity based on the supplied capital and risk budget.
+
+The scanner deliberately evaluates only the candles supplied by the caller. It does not yet fetch the full NSE/BSE universe, automatically rotate subscriptions, or claim live market-wide screening. Use completed candles and verify broker data freshness before acting. The score is a confluence score, not a win probability. Quantity is a theoretical estimate and excludes lot sizes, fees, slippage, liquidity, gaps and applicable short-sale constraints. No orders are placed.
