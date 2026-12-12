@@ -24,7 +24,7 @@ class ProviderRegistryTests(unittest.TestCase):
         self.assertEqual(fyers["integration_status"], "IMPLEMENTED")
         self.assertFalse(fyers["credentials_configured"])
         self.assertEqual(fyers["connection_status"], "CREDENTIALS_NOT_CONFIGURED")
-        self.assertEqual(fyers["capabilities"]["streaming_websocket"], "NOT_IMPLEMENTED")
+        self.assertEqual(fyers["capabilities"]["streaming_websocket"], "IMPLEMENTED_ADAPTER_PENDING_ACCOUNT_VERIFICATION")
 
     def test_fyers_credentials_do_not_claim_live_connection_or_permission(self):
         result = get_provider_statuses({
