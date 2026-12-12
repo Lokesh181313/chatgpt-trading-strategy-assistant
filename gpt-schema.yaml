@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Indian Market Intelligence API
-  version: 2.5.0
+  version: 2.6.0
   description: Read-only Groww and FYERS market data and India cash-market session clock classification. No order execution.
 servers:
   - url: https://YOUR-RENDER-SERVICE.onrender.com
@@ -12,6 +12,59 @@ components:
       scheme: bearer
       bearerFormat: Firebase-ID-Token
 paths:
+  /notifications/private/preferences:
+    get:
+      operationId: getPrivateNotificationPreferences
+      summary: Get the authenticated user's private alert preferences
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: User-specific preferences}
+        "401": {description: Firebase ID token missing or invalid}
+    put:
+      operationId: updatePrivateNotificationPreferences
+      summary: Update the authenticated user's private symbol subscriptions
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled, min_severity, symbols]
+              properties:
+                enabled: {type: boolean}
+                min_severity: {type: string, enum: [MEDIUM, HIGH]}
+                symbols:
+                  type: array
+                  maxItems: 100
+                  items: {type: string}
+      responses:
+        "200": {description: Updated user-specific preferences}
+        "401": {description: Firebase ID token missing or invalid}
+  /notifications/private/status:
+    get:
+      operationId: getPrivateNotificationStatus
+      summary: Get private delivery counts for the authenticated user
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: User-specific notification status}
+        "401": {description: Firebase ID token missing or invalid}
+  /notifications/private/dispatch:
+    post:
+      operationId: dispatchPrivateNotifications
+      summary: Manually dispatch queued private device notifications
+      parameters:
+        - name: X-Notification-Settings-Key
+          in: header
+          required: true
+          schema: {type: string}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 500, default: 50}
+      responses:
+        "200": {description: Manual dispatch batch result}
+        "401": {description: Invalid admin authorization}
+        "503": {description: Private dispatch is not configured}
   /devices/register:
     post:
       operationId: registerAndroidNotificationDevice
