@@ -17,6 +17,13 @@ android {
         val backendUrl = providers.gradleProperty("API_BASE_URL").orElse("").get()
         buildConfigField("String", "API_BASE_URL", "\"$backendUrl\"")
     }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
     buildFeatures { buildConfig = true }
 }
 
