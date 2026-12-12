@@ -73,7 +73,7 @@ class FCMDispatcherTests(unittest.TestCase):  # topic broadcasts require an expl
         response.raise_for_status.side_effect = TimeoutError()
         post.return_value = response
         dispatcher = FCMTopicDispatcher(
-            FakeAlertStore(), '{"type":"service_account","client_email":"svc@example.invalid","private_key":"test-private-key"}', "project-123", "market-alerts",
+            FakeAlertStore(), '{"type":"service_account","client_email":"svc@example.invalid","private_key":"test-private-key"}', "project-123", "market-alerts", broadcast_ack=True,
             credentials_factory=lambda info: FakeCredentials(), http_post=post,
         )
         with self.assertRaises(TimeoutError):
