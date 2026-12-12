@@ -36,6 +36,7 @@ GROWW_ACCESS_TOKEN=your_groww_access_token
 FYERS_CLIENT_ID=your_fyers_app_id
 FYERS_ACCESS_TOKEN=your_fyers_access_token
 SCAN_STATE_DB=./data/scan_state.sqlite3
+SCAN_ALERTS_DB=./data/scan_alerts.sqlite3
 PROVIDER_MIN_INTERVAL_SECONDS=0.25
 PROVIDER_MAX_ATTEMPTS=3
 PROVIDER_RETRY_BACKOFF_SECONDS=0.5
