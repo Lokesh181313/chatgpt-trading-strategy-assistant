@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Indian Market Intelligence API
-  version: 1.7.0
+  version: 1.8.0
   description: Read-only Groww and FYERS market data and India cash-market session clock classification. No order execution.
 servers:
   - url: https://YOUR-RENDER-SERVICE.onrender.com
@@ -125,6 +125,75 @@ paths:
           description: Provider adapter not implemented
         "502":
           description: Provider API error
+  /scanner/universe/fetch:
+    post:
+      operationId: scanInstrumentUniverse
+      summary: Fetch and scan a bounded page of broker-native instruments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, start_time, end_time]
+              properties:
+                provider:
+                  type: string
+                  enum: [groww, fyers]
+                exchange:
+                  type: string
+                  enum: [NSE, BSE]
+                  default: NSE
+                instrument_type:
+                  type: string
+                  enum: [EQUITY, FUTURE, OPTION, INDEX]
+                  default: EQUITY
+                query:
+                  type: string
+                offset:
+                  type: integer
+                  minimum: 0
+                  default: 0
+                max_symbols:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                  default: 20
+                start_time:
+                  type: string
+                end_time:
+                  type: string
+                interval:
+                  type: string
+                  default: 5minute
+                segment:
+                  type: string
+                  enum: [CASH, FNO]
+                  default: CASH
+                capital:
+                  type: number
+                  exclusiveMinimum: 0
+                  default: 100000
+                risk_percent:
+                  type: number
+                  exclusiveMinimum: 0
+                  maximum: 2
+                  default: 0.5
+                breakout_lookback:
+                  type: integer
+                  minimum: 10
+                  maximum: 50
+                  default: 20
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                  default: 20
+      responses:
+        "200":
+          description: Instrument page, ranked setups and per-symbol errors
+        "422":
+          description: Invalid request structure or field constraints
   /scanner/technical/fetch:
     post:
       operationId: fetchAndRunTechnicalStockScanner
