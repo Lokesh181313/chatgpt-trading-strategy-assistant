@@ -96,8 +96,9 @@ class ScanCoordinator:
                 continue
             seen.add(symbol)
             rows.append((
-                scan_key, now, symbol, item.get("action"),
-                item.get("confluence_score"), item.get("close"),
+                scan_key, now, symbol, item.get("signal", item.get("action")),
+                item.get("score", item.get("confluence_score")),
+                item.get("data", {}).get("last_close", item.get("close")),
                 item.get("provider"), item.get("data_received_at"),
             ))
         with self._lock, self._connect() as db:
