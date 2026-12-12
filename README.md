@@ -9,6 +9,8 @@ A FastAPI backend that currently connects to Groww for read-only market data and
 - Existing session tagging and session high/low calculations
 - India cash-market session clock classification in Asia/Kolkata
 - Broker capability/status endpoint that distinguishes implemented integrations from unverified account permissions and live connectivity
+- Provider-neutral read-only data interface and Groww adapter
+- Common market-data endpoints for LTP, OHLC and historical candles; payloads remain provider-native until instrument/schema normalization is implemented
 - Read-only integration: no order placement, modification, or cancellation
 
 ## India market session endpoint
@@ -57,6 +59,9 @@ uvicorn app:app --reload
 | GET | `/health` | Health check |
 | GET | `/market/india/session` | India cash-market clock-window classification |
 | GET | `/providers` | Broker integration, credential-configuration and capability status |
+| POST | `/market-data/{provider}/ltp` | Provider-neutral LTP envelope (`groww` currently implemented) |
+| POST | `/market-data/{provider}/ohlc` | Provider-neutral OHLC envelope (`groww` currently implemented) |
+| POST | `/market-data/{provider}/historical-candles` | Provider-neutral historical-candle envelope (`groww` currently implemented) |
 | POST | `/groww/ltp` | Groww last-traded prices |
 | POST | `/groww/ohlc` | Groww current-session OHLC |
 | POST | `/groww/historical-candles` | Groww historical candles |
