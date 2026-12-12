@@ -5,6 +5,7 @@ at rest and are never returned by the status endpoint.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -29,13 +30,12 @@ def _db_path():
 
 
 def _fernet():
-    key = os.getenv("FYERS_TOKEN_ENCRYPTION_KEY", "").strip()
-    if not key:
-        raise FyersAuthError("FYERS_TOKEN_ENCRYPTION_KEY is not configured.")
-    try:
-        return Fernet(key.encode("utf-8"))
-    except (ValueError, TypeError) as exc:
-        raise FyersAuthError("FYERS_TOKEN_ENCRYPTION_KEY is invalid.") from exc
+    # Derive the at-rest encryption key from the server-only FYERS app secret.
+    secret = os.getenv("FYERS_APP_SECRET", "").strip()
+    if not secret:
+        raise FyersAuthError("FYERS_APP_SECRET is not configured.")
+    key = base64.urlsafe_b64encode(hashlib.sha256(secret.encode("utf-8")).digest())
+    return Fernet(key)
 
 
 def _connect():
@@ -63,7 +63,7 @@ def configuration_status():
         "app_id_configured": bool(os.getenv("FYERS_CLIENT_ID")),
         "app_secret_configured": bool(os.getenv("FYERS_APP_SECRET")),
         "redirect_uri_configured": bool(os.getenv("FYERS_REDIRECT_URI")),
-        "token_encryption_key_configured": bool(os.getenv("FYERS_TOKEN_ENCRYPTION_KEY")),
+        "token_encryption_key_configured": bool(os.getenv("FYERS_APP_SECRET")),
         "stored_access_token": _has_stored_token(),
         "token_value_exposed": False,
     }
