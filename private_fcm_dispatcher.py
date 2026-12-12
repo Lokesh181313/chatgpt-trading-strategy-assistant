@@ -20,6 +20,8 @@ class PrivateFCMDispatcher:
         if not self.service_account_json or not self.project_id:
             raise RuntimeError("Private FCM is not configured")
         info = json.loads(self.service_account_json)
+        if not isinstance(info, dict) or info.get("project_id") != self.project_id:
+            raise RuntimeError("Firebase service-account project does not match FCM project")
         if self.credentials_factory:
             creds = self.credentials_factory(info)
             creds.refresh()
