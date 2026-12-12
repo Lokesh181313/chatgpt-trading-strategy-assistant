@@ -16,10 +16,12 @@ from market_calendar import classify_indian_cash_session
 from provider_registry import get_provider_statuses
 from provider_factory import get_market_data_provider, ProviderNotImplementedError
 from live_market import LiveMarketStore
+from streaming_service import LiveStreamService
 
 load_dotenv()
 app = FastAPI(title="Indian Market Intelligence API", version="1.4.0")
-live_market_store = LiveMarketStore()
+live_stream_service = LiveStreamService()
+live_market_store = live_stream_service.store
 
 
 class GrowwLTPRequest(BaseModel):
@@ -101,7 +103,7 @@ def providers():
 @app.get("/market-data/stream/status")
 def market_stream_status():
     """Report stream-store state; does not imply an upstream broker connection."""
-    return live_market_store.status()
+    return live_stream_service.status()
 
 
 @app.get("/market-data/stream/latest")
@@ -152,7 +154,7 @@ def unified_market_ohlc(provider: str, req: UnifiedLTPRequest):
         return adapter.get_ohlc(req.symbols, segment=req.segment).to_dict()
     except ProviderNotImplementedError as exc:
         raise HTTPException(status_code=501, detail=str(exc)) from exc
-    except GrowwAPIError as exc:
+    except (GrowwAPIError, FyersAPIError) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
