@@ -3,3 +3,5 @@ uvicorn[standard]
 python-dotenv
 fyers-apiv3
 growwapi
+google-auth
+requests
