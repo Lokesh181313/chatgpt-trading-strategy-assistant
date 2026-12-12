@@ -114,6 +114,18 @@ class ScanAlertStore:
             "created_alerts": created_alerts,
         }
 
+    def get_alert_by_fingerprint(self, fingerprint: str) -> dict | None:
+        with closing(self._connect()) as db:
+            row = db.execute(
+                "SELECT * FROM scan_alerts WHERE fingerprint=?",
+                (fingerprint,),
+            ).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        item["evidence"] = json.loads(item.pop("evidence_json"))
+        return item
+
     def list_alerts(self, limit: int = 100, provider: str | None = None,
                     severity: str | None = None) -> list[dict]:
         if not 1 <= limit <= 500:
