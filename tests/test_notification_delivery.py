@@ -59,6 +59,9 @@ class NotificationDeliveryStoreTests(unittest.TestCase):
         result = self.store.dispatch_due({})
         self.assertEqual(result["not_configured"], 1)
         self.assertEqual(self.store.status()["outbox_counts"]["NOT_CONFIGURED"], 1)
+        retried = self.store.dispatch_due({"push": lambda payload: None})
+        self.assertEqual(retried["sent"], 1)
+        self.assertEqual(self.store.status()["outbox_counts"]["SENT"], 1)
 
     def test_invalid_retry_configuration_rejected(self):
         with self.assertRaises(ValueError):
