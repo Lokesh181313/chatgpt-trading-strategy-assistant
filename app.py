@@ -31,6 +31,8 @@ from background_scan_worker import BackgroundScanWorker
 from scan_alerts import ScanAlertStore
 from notification_delivery import NotificationDeliveryStore
 from fcm_dispatcher import FCMTopicDispatcher
+from private_notification_delivery import PrivateNotificationStore
+from private_fcm_dispatcher import PrivateFCMDispatcher
 from device_registry import DeviceTokenRegistry, DeviceRegistryConfigurationError
 from firebase_auth import verify_firebase_bearer
 
@@ -42,6 +44,7 @@ scan_coordinator = ScanCoordinator(history_limit=1000)
 scan_alert_store = ScanAlertStore(os.getenv('SCAN_ALERTS_DB', './data/scan_alerts.sqlite3'))
 notification_delivery_store = NotificationDeliveryStore(os.getenv('NOTIFICATION_DB', './data/notifications.sqlite3'))
 device_token_registry = DeviceTokenRegistry(os.getenv('DEVICE_TOKENS_DB', './data/device_tokens.sqlite3'))
+private_notification_store = PrivateNotificationStore(os.getenv('PRIVATE_NOTIFICATION_DB', './data/private_notifications.sqlite3'))
 firebase_bearer = HTTPBearer(auto_error=False)
 provider_request_controller = controller_from_environment()
 background_scan_worker = None
@@ -185,6 +188,12 @@ class DeviceRegistrationRequest(BaseModel):
     device_id: str = Field(min_length=8, max_length=128)
     platform: Literal["android"] = "android"
     fcm_token: str = Field(min_length=20, max_length=4096)
+
+
+class PrivateNotificationPreferencesRequest(BaseModel):
+    enabled: bool = False
+    min_severity: Literal['MEDIUM', 'HIGH'] = 'HIGH'
+    symbols: List[str] = Field(default_factory=list, max_length=100)
 
 
 class NotificationPreferencesRequest(BaseModel):
@@ -482,6 +491,9 @@ def scan_next_universe_page(req: RotatingUniverseScannerRequest):
         notification_summary = notification_delivery_store.enqueue(
             alert_summary.get("created_alerts", [])
         )
+        private_notification_summary = private_notification_store.enqueue_alerts(
+            alert_summary.get("created_alerts", [])
+        )
         result["rotation"] = {
             **page, "total_instruments": first_page["total"],
             "batch_size": page["limit"], "automatically_selected": True,
@@ -490,6 +502,7 @@ def scan_next_universe_page(req: RotatingUniverseScannerRequest):
         alert_summary.pop("created_alerts", None)
         result["scan_alerts"] = alert_summary
         result["notification_outbox"] = notification_summary
+        result["private_notification_outbox"] = private_notification_summary
         return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -545,6 +558,89 @@ def remove_notification_device(
     if not device_token_registry.remove(user_id, device_id):
         raise HTTPException(status_code=404, detail="Device not found.")
     return {"device_id": device_id, "removed": True}
+
+
+@app.get("/notifications/private/preferences")
+def get_private_notification_preferences(user_id: str = Depends(require_firebase_user)):
+    """Return only the authenticated user's private alert preferences."""
+    return private_notification_store.preferences(user_id)
+
+
+@app.put("/notifications/private/preferences")
+def update_private_notification_preferences(
+    req: PrivateNotificationPreferencesRequest,
+    user_id: str = Depends(require_firebase_user),
+):
+    """Configure the authenticated user's symbol watchlist and private push threshold."""
+    try:
+        return private_notification_store.update_preferences(
+            user_id=user_id, enabled=req.enabled,
+            min_severity=req.min_severity, symbols=req.symbols,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/notifications/private/status")
+def get_private_notification_status(user_id: str = Depends(require_firebase_user)):
+    """Return private delivery counts for the authenticated user only."""
+    return {
+        "preferences": private_notification_store.preferences(user_id),
+        "outbox_counts": private_notification_store.status(user_id),
+        "delivery_mode": "MANUAL_DIRECT_DEVICE",
+    }
+
+
+@app.post("/notifications/private/dispatch")
+def dispatch_private_notifications(
+    limit: int = 50,
+    x_notification_settings_key: str | None = Header(default=None),
+):
+    """Admin-triggered private delivery; messages are sent to each owner's registered devices."""
+    expected_key = os.getenv("NOTIFICATION_SETTINGS_KEY")
+    if not expected_key:
+        raise HTTPException(status_code=503, detail="Private notification dispatch is locked.")
+    if not x_notification_settings_key or not hmac.compare_digest(
+        x_notification_settings_key, expected_key
+    ):
+        raise HTTPException(status_code=401, detail="Invalid notification dispatch authorization.")
+    if not 1 <= limit <= 500:
+        raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
+    dispatcher = PrivateFCMDispatcher(scan_alert_store, device_token_registry)
+    rows = private_notification_store.due(limit)
+    sent = waiting = not_configured = failed = attempted = 0
+    for row in rows:
+        attempted += 1
+        try:
+            result = dispatcher.dispatch(row, private_notification_store)
+            state = result["status"]
+            if state == "SENT":
+                private_notification_store.finish(row["id"], "SENT")
+                sent += 1
+            elif state == "NOT_CONFIGURED":
+                private_notification_store.finish(row["id"], "NOT_CONFIGURED", "NoRegisteredDevices")
+                not_configured += 1
+            elif row["attempts"] >= 2:
+                private_notification_store.finish(row["id"], "FAILED", "DeliveryAttemptsExhausted")
+                failed += 1
+            else:
+                private_notification_store.finish(row["id"], "RETRY_WAIT", "DeviceDeliveryFailure",
+                                                   retry_seconds=30 * (2 ** row["attempts"]))
+                waiting += 1
+        except Exception as exc:
+            if row["attempts"] >= 2:
+                private_notification_store.finish(row["id"], "FAILED", type(exc).__name__)
+                failed += 1
+            else:
+                private_notification_store.finish(row["id"], "RETRY_WAIT", type(exc).__name__,
+                                                   retry_seconds=30 * (2 ** row["attempts"]))
+                waiting += 1
+    return {
+        "attempted": attempted, "sent": sent, "retry_wait": waiting,
+        "not_configured": not_configured, "failed": failed,
+        "automatic_delivery": False,
+        "note": "Manual batch only. Each alert is sent directly to registered devices owned by its subscribed user.",
+    }
 
 
 @app.get("/scanner/notification-status")
