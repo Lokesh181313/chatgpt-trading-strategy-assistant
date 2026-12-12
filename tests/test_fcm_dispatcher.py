@@ -21,7 +21,7 @@ class FakeAlertStore:
         }
 
 
-class FCMDispatcherTests(unittest.TestCase):
+class FCMDispatcherTests(unittest.TestCase):  # topic broadcasts require an explicit operator acknowledgement
     def test_not_configured_is_disabled(self):
         self.assertFalse(FCMTopicDispatcher.configured("", "", ""))
         dispatcher = FCMTopicDispatcher(FakeAlertStore(), "", "", "")
