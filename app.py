@@ -607,7 +607,7 @@ def dispatch_private_notifications(
     if not 1 <= limit <= 500:
         raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
     dispatcher = PrivateFCMDispatcher(scan_alert_store, device_token_registry)
-    rows = private_notification_store.due(limit)
+    rows = private_notification_store.claim_due(limit)
     sent = waiting = not_configured = failed = attempted = 0
     for row in rows:
         attempted += 1
