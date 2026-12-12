@@ -4,10 +4,12 @@ This service never places, modifies, or cancels orders.
 """
 from collections import defaultdict
 from datetime import datetime
+import hmac
+import os
 from typing import List, Literal
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from groww_client import GrowwAPIError, GrowwClient
@@ -17,9 +19,10 @@ from provider_registry import get_provider_statuses
 from provider_factory import get_market_data_provider, ProviderNotImplementedError
 from live_market import LiveMarketStore
 from streaming_service import LiveStreamService
+from instrument_master import instrument_master
 
 load_dotenv()
-app = FastAPI(title="Indian Market Intelligence API", version="1.4.0")
+app = FastAPI(title="Indian Market Intelligence API", version="1.5.0")
 live_stream_service = LiveStreamService()
 live_market_store = live_stream_service.store
 
@@ -118,6 +121,52 @@ def market_stream_alerts(limit: int = 50):
     if limit < 1 or limit > 200:
         raise HTTPException(status_code=400, detail="limit must be between 1 and 200")
     return {"alerts": live_market_store.alerts(limit)}
+
+
+@app.get("/instruments/status")
+def instrument_master_status():
+    """Report instrument-master source freshness and ingestion counts."""
+    return instrument_master.status()
+
+
+@app.get("/instruments/search")
+def search_instruments(
+    q: str,
+    provider: Literal["groww", "fyers"] | None = None,
+    exchange: Literal["NSE", "BSE", "MCX"] | None = None,
+    segment: str | None = None,
+    instrument_type: str | None = None,
+    limit: int = 50,
+):
+    """Search only instruments already loaded from official broker masters."""
+    try:
+        return {"results": instrument_master.search(
+            q, provider=provider, exchange=exchange, segment=segment,
+            instrument_type=instrument_type, limit=limit
+        )}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/instruments/refresh")
+def refresh_instrument_masters(
+    provider: Literal["groww", "fyers", "all"] = "all",
+    x_refresh_key: str | None = Header(default=None),
+):
+    """Refresh official symbol masters; protected by a private server-side key."""
+    expected_key = os.getenv("INSTRUMENT_MASTER_REFRESH_KEY")
+    if not expected_key:
+        raise HTTPException(status_code=503, detail="Instrument-master refresh is disabled until INSTRUMENT_MASTER_REFRESH_KEY is configured.")
+    if not x_refresh_key or not hmac.compare_digest(x_refresh_key, expected_key):
+        raise HTTPException(status_code=401, detail="Invalid refresh authorization.")
+    try:
+        if provider in {"groww", "all"}:
+            instrument_master.refresh_groww()
+        if provider in {"fyers", "all"}:
+            instrument_master.refresh_fyers()
+        return instrument_master.status()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Instrument-master refresh failed: {type(exc).__name__}") from exc
 
 
 @app.get("/market/india/session")
