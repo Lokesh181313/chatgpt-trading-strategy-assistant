@@ -21,10 +21,11 @@ from live_market import LiveMarketStore
 from streaming_service import LiveStreamService
 from instrument_master import InstrumentMaster
 from scanner_engine import ScannerInputError, analyze_stock, rank_stock_setups
+from historical_data import HistoricalDataError, normalize_historical_payload
 
 load_dotenv()
 instrument_master = InstrumentMaster()
-app = FastAPI(title="Indian Market Intelligence API", version="1.6.0")
+app = FastAPI(title="Indian Market Intelligence API", version="1.7.0")
 live_stream_service = LiveStreamService()
 live_market_store = live_stream_service.store
 
@@ -81,6 +82,24 @@ class ScannerBatchRequest(BaseModel):
     risk_percent: float = Field(default=0.5, gt=0, le=2)
     breakout_lookback: int = Field(default=20, ge=10, le=50)
     limit: int = Field(default=50, ge=1, le=200)
+
+
+class HistoricalScannerItem(BaseModel):
+    provider: Literal["groww", "fyers"]
+    symbol: str = Field(min_length=1, max_length=100)
+    exchange: Literal["NSE", "BSE"]
+    segment: Literal["CASH", "FNO"] = "CASH"
+
+
+class HistoricalScannerRequest(BaseModel):
+    items: List[HistoricalScannerItem] = Field(min_length=1, max_length=50)
+    start_time: str
+    end_time: str
+    interval: str = "5minute"
+    capital: float = Field(default=100000, gt=0)
+    risk_percent: float = Field(default=0.5, gt=0, le=2)
+    breakout_lookback: int = Field(default=20, ge=10, le=50)
+    limit: int = Field(default=50, ge=1, le=50)
 
 
 def label_session(utc_iso_time: str) -> str:
@@ -162,6 +181,66 @@ def technical_stock_scanner(req: ScannerBatchRequest):
         "ranked_setups": rank_stock_setups(results, limit=req.limit),
         "all_results": results,
         "data_source_note": "Caller-supplied candles only. This endpoint does not fetch broker data or imply live market coverage.",
+    }
+
+
+@app.post("/scanner/technical/fetch")
+def fetch_and_scan_technical_stocks(req: HistoricalScannerRequest):
+    """Fetch broker historical candles for selected symbols, normalize and scan them."""
+    results = []
+    errors = []
+    for item in req.items:
+        try:
+            adapter = get_market_data_provider(item.provider)
+            response = adapter.get_historical_candles(
+                exchange=item.exchange,
+                segment=item.segment,
+                symbol=item.symbol,
+                start_time=req.start_time,
+                end_time=req.end_time,
+                interval=req.interval,
+            )
+            candles = normalize_historical_payload(item.provider, response.payload)
+            if len(candles) < 55:
+                errors.append({
+                    "provider": item.provider, "symbol": item.symbol,
+                    "error": f"Only {len(candles)} candles returned; at least 55 are required."
+                })
+                continue
+            analysis = analyze_stock(
+                symbol=item.symbol, candles=candles, capital=req.capital,
+                risk_percent=req.risk_percent,
+                breakout_lookback=req.breakout_lookback,
+            )
+            analysis["provider"] = item.provider
+            analysis["data_received_at"] = response.received_at
+            analysis["market_data_freshness"] = "HISTORICAL"
+            analysis["entitlement_verified"] = response.entitlement_verified
+            results.append(analysis)
+        except (GrowwAPIError, FyersAPIError) as exc:
+            errors.append({
+                "provider": item.provider, "symbol": item.symbol,
+                "error": str(exc)
+            })
+        except (HistoricalDataError, ScannerInputError, ValueError) as exc:
+            errors.append({
+                "provider": item.provider, "symbol": item.symbol,
+                "error": str(exc)
+            })
+        except Exception as exc:
+            errors.append({
+                "provider": item.provider, "symbol": item.symbol,
+                "error": f"Unexpected {type(exc).__name__}; no result was generated."
+            })
+    return {
+        "status": "completed_with_errors" if errors else "completed",
+        "requested": len(req.items),
+        "valid": len(results),
+        "errors": errors,
+        "ranked_setups": rank_stock_setups(results, limit=req.limit),
+        "all_results": results,
+        "source": "Groww/FYERS historical API",
+        "data_note": "These are historical candle scans, not live alerts. Confirm the last candle is complete and current before trading. Provider plan limits and permissions apply. No orders are placed.",
     }
 
 
