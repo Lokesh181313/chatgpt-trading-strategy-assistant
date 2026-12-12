@@ -103,6 +103,31 @@ class InstrumentMasterTests(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["provider"], "fyers")
 
+    def test_list_instruments_filters_and_paginates_stably(self):
+        master = InstrumentMaster(cache_dir=tempfile.mkdtemp())
+        items = [
+            normalize_groww_row({
+                "exchange": "NSE", "groww_symbol": "NSE-ZEN",
+                "instrument_type": "EQ", "segment": "CASH", "isin": "INE000Z01000"
+            }),
+            normalize_groww_row({
+                "exchange": "NSE", "groww_symbol": "NSE-ALPHA",
+                "instrument_type": "EQ", "segment": "CASH", "isin": "INE000A01000"
+            }),
+            normalize_groww_row({
+                "exchange": "BSE", "groww_symbol": "BSE-BETA",
+                "instrument_type": "EQ", "segment": "CASH", "isin": "INE000B01000"
+            }),
+        ]
+        master._replace_source("GROWW", items, "2026-12-12T00:00:00+00:00")
+        page = master.list_instruments("groww", exchange="NSE", limit=1, offset=0)
+        self.assertEqual(page["total"], 2)
+        self.assertEqual(page["results"][0]["symbol"], "NSE-ALPHA")
+        self.assertTrue(page["has_more"])
+        second = master.list_instruments("groww", exchange="NSE", limit=1, offset=1)
+        self.assertEqual(second["results"][0]["symbol"], "NSE-ZEN")
+        self.assertFalse(second["has_more"])
+
     def test_unknown_fyers_master_rejected(self):
         master = InstrumentMaster(cache_dir=tempfile.mkdtemp())
         with self.assertRaises(ValueError):
