@@ -2,7 +2,6 @@ import json
 import os
 import tempfile
 import unittest
-from urllib.error import HTTPError
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
@@ -13,14 +12,11 @@ from fyers_auth import (
 
 
 class _Response:
-    def __enter__(self):
-        return self
+    status_code = 200
+    ok = True
 
-    def __exit__(self, *args):
-        return False
-
-    def read(self):
-        return json.dumps({"s": "ok", "access_token": "test-access-token"}).encode()
+    def json(self):
+        return {"s": "ok", "access_token": "test-access-token"}
 
 
 class FyersAuthTests(unittest.TestCase):
@@ -49,7 +45,7 @@ class FyersAuthTests(unittest.TestCase):
     def test_exchange_stores_encrypted_token_without_exposing_it(self):
         url = create_login_url()
         state = parse_qs(urlparse(url).query)["state"][0]
-        with patch("fyers_auth.urlopen", return_value=_Response()):
+        with patch("fyers_auth.requests.post", return_value=_Response()):
             result = exchange_auth_code("sample-auth-code", state)
         self.assertEqual(result, {
             "connected": True, "token_stored": True, "token_value_exposed": False
@@ -60,24 +56,25 @@ class FyersAuthTests(unittest.TestCase):
     def test_provider_http_error_is_reported_without_secrets(self):
         url = create_login_url()
         state = parse_qs(urlparse(url).query)["state"][0]
-        error_body = json.dumps({
-            "code": -50,
-            "message": "Invalid authorization code",
-            "access_token": "must-not-be-shown",
-        }).encode()
-        error = HTTPError(
-            "https://api-t1.fyers.in/api/v3/validate-authcode",
-            400, "Bad Request", {}, None,
-        )
-        error.read = lambda amount=-1: error_body
-        with patch("fyers_auth.urlopen", side_effect=error):
-            with self.assertRaisesRegex(FyersAuthError, "HTTP 400"):
+        class ErrorResponse:
+            status_code = 403
+            ok = False
+
+            def json(self):
+                return {
+                    "code": 1010,
+                    "message": "Request blocked",
+                    "access_token": "must-not-be-shown",
+                }
+
+        with patch("fyers_auth.requests.post", return_value=ErrorResponse()):
+            with self.assertRaisesRegex(FyersAuthError, "HTTP 403"):
                 exchange_auth_code("sample-auth-code", state)
 
     def test_state_is_single_use(self):
         url = create_login_url()
         state = parse_qs(urlparse(url).query)["state"][0]
-        with patch("fyers_auth.urlopen", return_value=_Response()):
+        with patch("fyers_auth.requests.post", return_value=_Response()):
             exchange_auth_code("sample-auth-code", state)
             with self.assertRaises(FyersAuthError):
                 exchange_auth_code("sample-auth-code", state)
