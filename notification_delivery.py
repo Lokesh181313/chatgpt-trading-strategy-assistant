@@ -131,7 +131,7 @@ class NotificationDeliveryStore:
         with closing(self._connect()) as db:
             rows = db.execute("""
                 SELECT * FROM notification_outbox
-                WHERE status IN ('QUEUED','RETRY_WAIT')
+                WHERE status IN ('QUEUED','RETRY_WAIT','NOT_CONFIGURED')
                   AND (next_attempt_at IS NULL OR next_attempt_at<=?)
                 ORDER BY id LIMIT ?
             """, (now, limit)).fetchall()
@@ -139,7 +139,7 @@ class NotificationDeliveryStore:
         for row in rows:
             dispatcher = dispatchers.get(row["channel"])
             if dispatcher is None:
-                with self._connect() as db:
+                with closing(self._connect()) as db:
                     db.execute("""
                         UPDATE notification_outbox SET status='NOT_CONFIGURED',
                         updated_at=? WHERE id=?
