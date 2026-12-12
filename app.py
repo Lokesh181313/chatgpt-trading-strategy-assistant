@@ -17,7 +17,7 @@ from provider_registry import get_provider_statuses
 from provider_factory import get_market_data_provider, ProviderNotImplementedError
 
 load_dotenv()
-app = FastAPI(title="Indian Market Intelligence API", version="1.2.0")
+app = FastAPI(title="Indian Market Intelligence API", version="1.3.0")
 
 
 class GrowwLTPRequest(BaseModel):
