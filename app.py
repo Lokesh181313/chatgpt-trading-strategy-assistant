@@ -44,6 +44,11 @@ background_scan_boot_status = {
 @asynccontextmanager
 async def lifespan(application):
     global background_scan_worker, background_scan_boot_status
+    background_scan_worker = None
+    background_scan_boot_status = {
+        "state": "DISABLED", "enabled": False,
+        "note": "Set BACKGROUND_SCANNER_ENABLED=true and provide BACKGROUND_SCANNER_CONFIG to enable scheduled scans.",
+    }
     enabled = os.getenv("BACKGROUND_SCANNER_ENABLED", "false").strip().lower() == "true"
     if enabled:
         try:
