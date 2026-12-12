@@ -71,9 +71,12 @@ def get_provider_statuses(environ: Mapping[str, str] | None = None) -> dict:
             "capabilities": dict(definition["capabilities"]),
         }
 
+    requested_primary = str(env.get("PRIMARY_MARKET_DATA_PROVIDER", "fyers")).strip().lower()
+    selected_provider = requested_primary if requested_primary in providers else None
+
     return {
         "mode": "READ_ONLY",
-        "selected_provider": None,
+        "selected_provider": selected_provider,
         "providers": providers,
         "disclaimer": (
             "Implemented endpoints do not guarantee account-plan permission, "
