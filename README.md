@@ -37,6 +37,9 @@ FYERS_CLIENT_ID=your_fyers_app_id
 FYERS_ACCESS_TOKEN=your_fyers_access_token
 SCAN_STATE_DB=./data/scan_state.sqlite3
 SCAN_ALERTS_DB=./data/scan_alerts.sqlite3
+NOTIFICATION_DB=./data/notifications.sqlite3
+# Set a private random value to unlock notification preference changes
+NOTIFICATION_SETTINGS_KEY=replace_with_private_random_secret
 PROVIDER_MIN_INTERVAL_SECONDS=0.25
 PROVIDER_MAX_ATTEMPTS=3
 PROVIDER_RETRY_BACKOFF_SECONDS=0.5
@@ -176,3 +179,10 @@ FastAPI lifespan starts and stops the worker. Shutdown waits up to `BACKGROUND_S
 Every rotating historical-universe scan evaluates its eligible BUY_WATCH / SELL_WATCH results and records deduplicated review alerts in a separate SQLite database. Configure `SCAN_ALERTS_DB` to a persistent-disk path if alerts must survive service restarts. Alerts use the scanner's confluence score (60–79 MEDIUM; 80–100 HIGH); this score is not a probability or win rate. Duplicate events are suppressed using provider, symbol, signal and completed-candle timestamp. A new completed candle can create a new event. Retention is bounded (default 2,000 records).
 
 `GET /scanner/alerts?limit=100&provider=fyers&severity=HIGH` returns the alert records and their evidence. Alerts are explicitly marked `HISTORICAL` and `REVIEW_REQUIRED`: they are generated from historical candle scans, not validated live ticks. They require manual confirmation and do not constitute entry instructions. Notification delivery (push, SMS, email or browser) is not implemented; the endpoint only exposes stored events. No automatic order is placed.
+
+
+## Notification preferences and delivery outbox
+
+`GET /scanner/notification-status` reports the deployment-wide notification preferences and outbox state. Preferences are disabled by default. To change them, configure a strong private `NOTIFICATION_SETTINGS_KEY` on the server and call `PUT /scanner/notification-preferences` with the matching `X-Notification-Settings-Key` header. The request supports `enabled`, `min_severity` (`MEDIUM` or `HIGH`) and desired channels (`email`, `push`, `webhook`). These settings apply to the whole deployment; user accounts and per-user preferences are not implemented yet.
+
+New alerts that meet the selected severity are added to the persistent outbox. Delivery is **not** active: no email, push or webhook dispatcher is registered, no background delivery worker runs, and no external message is sent. The outbox supports idempotent channel records, explicit dispatcher callbacks, bounded attempts and exponential retry scheduling for future verified integrations. A record is marked `SENT` only after a dispatcher returns successfully; failures expose only the exception type. Keep preferences disabled until a channel provider is integrated and tested. Configure `NOTIFICATION_DB` on persistent storage to retain preferences and outbox state.
