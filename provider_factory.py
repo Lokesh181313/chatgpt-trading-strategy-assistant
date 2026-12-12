@@ -1,4 +1,5 @@
 """Read-only market-data provider factory."""
+from fyers_provider import FyersProvider
 from groww_provider import GrowwProvider
 
 
@@ -11,7 +12,5 @@ def get_market_data_provider(provider_name: str):
     if normalized == "groww":
         return GrowwProvider()
     if normalized == "fyers":
-        raise ProviderNotImplementedError(
-            "FYERS adapter is not implemented yet; no data request was sent."
-        )
+        return FyersProvider()
     raise ValueError("provider must be groww or fyers")
