@@ -386,6 +386,51 @@ class InstrumentMaster:
         results.sort(key=lambda x: (x["provider"] or "", x["exchange"], x["symbol"]))
         return results[:limit]
 
+    def list_instruments(
+        self, provider: str, exchange: str = "NSE", segment: str | None = None,
+        instrument_type: str = "EQUITY", query: str | None = None,
+        limit: int = 50, offset: int = 0, active_only: bool = True,
+    ):
+        """Return a stable, paginated slice of loaded official broker instruments."""
+        if provider.lower() not in {"groww", "fyers"}:
+            raise ValueError("provider must be groww or fyers")
+        if exchange.upper() not in {"NSE", "BSE", "MCX"}:
+            raise ValueError("exchange must be NSE, BSE or MCX")
+        if not 1 <= limit <= 5000 or offset < 0:
+            raise ValueError("limit must be 1..5000 and offset must be non-negative")
+        q = query.strip().lower() if query else None
+        with self._lock:
+            sources = list(self._records.values())
+        matches = []
+        for records in sources:
+            for item in records.values():
+                if (item.provider or "").lower() != provider.lower():
+                    continue
+                if item.exchange != exchange.upper():
+                    continue
+                if segment and item.segment.upper() != segment.upper():
+                    continue
+                if instrument_type and item.instrument_type.upper() != instrument_type.upper():
+                    continue
+                if active_only and item.active is False:
+                    continue
+                if q:
+                    haystack = " ".join(filter(None, [
+                        item.symbol, item.display_name, item.isin, item.underlying
+                    ])).lower()
+                    if q not in haystack:
+                        continue
+                matches.append(item.to_dict())
+        matches.sort(key=lambda item: item["symbol"])
+        total = len(matches)
+        return {
+            "provider": provider.lower(), "exchange": exchange.upper(),
+            "instrument_type": instrument_type.upper(), "total": total,
+            "offset": offset, "limit": limit,
+            "has_more": offset + limit < total,
+            "results": matches[offset:offset + limit],
+        }
+
     def cross_broker_matches(self, canonical_id: str):
         matches = []
         with self._lock:
