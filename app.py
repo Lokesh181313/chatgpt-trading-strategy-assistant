@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from groww_client import GrowwAPIError, GrowwClient
 from market_calendar import classify_indian_cash_session
 from provider_registry import get_provider_statuses
+from provider_factory import get_market_data_provider, ProviderNotImplementedError
 
 load_dotenv()
 app = FastAPI(title="Indian Market Intelligence API", version="1.2.0")
@@ -30,6 +31,20 @@ class GrowwHistoricalCandlesRequest(BaseModel):
     start_time: str
     end_time: str
     candle_interval: str
+
+
+class UnifiedLTPRequest(BaseModel):
+    symbols: List[str] = Field(min_length=1, max_length=50)
+    segment: Literal["CASH", "FNO"] = "CASH"
+
+
+class UnifiedHistoricalCandlesRequest(BaseModel):
+    exchange: Literal["NSE", "BSE"]
+    segment: Literal["CASH", "FNO"]
+    symbol: str
+    start_time: str
+    end_time: str
+    interval: str
 
 
 class Candle(BaseModel):
@@ -88,6 +103,57 @@ def india_market_session(
     """Classify an India cash-market clock window; holidays are not verified."""
     try:
         return classify_indian_cash_session(timestamp, exchange=exchange)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/market-data/{provider}/ltp")
+def unified_market_ltp(provider: str, req: UnifiedLTPRequest):
+    """Provider-neutral LTP endpoint; response retains provider-native payload."""
+    try:
+        adapter = get_market_data_provider(provider)
+        return adapter.get_ltp(req.symbols, segment=req.segment).to_dict()
+    except ProviderNotImplementedError as exc:
+        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    except GrowwAPIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/market-data/{provider}/ohlc")
+def unified_market_ohlc(provider: str, req: UnifiedLTPRequest):
+    """Provider-neutral OHLC endpoint; response retains provider-native payload."""
+    try:
+        adapter = get_market_data_provider(provider)
+        return adapter.get_ohlc(req.symbols, segment=req.segment).to_dict()
+    except ProviderNotImplementedError as exc:
+        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    except GrowwAPIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/market-data/{provider}/historical-candles")
+def unified_market_historical_candles(
+    provider: str, req: UnifiedHistoricalCandlesRequest
+):
+    """Provider-neutral historical candles endpoint."""
+    try:
+        adapter = get_market_data_provider(provider)
+        return adapter.get_historical_candles(
+            exchange=req.exchange,
+            segment=req.segment,
+            symbol=req.symbol,
+            start_time=req.start_time,
+            end_time=req.end_time,
+            interval=req.interval,
+        ).to_dict()
+    except ProviderNotImplementedError as exc:
+        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    except GrowwAPIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
