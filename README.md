@@ -39,6 +39,11 @@ SCAN_STATE_DB=./data/scan_state.sqlite3
 PROVIDER_MIN_INTERVAL_SECONDS=0.25
 PROVIDER_MAX_ATTEMPTS=3
 PROVIDER_RETRY_BACKOFF_SECONDS=0.5
+BACKGROUND_SCANNER_ENABLED=false
+BACKGROUND_SCANNER_INTERVAL_SECONDS=300
+BACKGROUND_SCANNER_SHUTDOWN_TIMEOUT_SECONDS=10
+# Set only when enabling the worker; JSON matching RotatingUniverseScannerRequest
+BACKGROUND_SCANNER_CONFIG={}
 ```
 
 Never commit `.env` or share the token. The repository's `.gitignore` excludes `.env`.
@@ -154,3 +159,12 @@ The scanner deliberately evaluates only the candles supplied by the caller. It d
 The rotating scanner now stores its pagination cursors and bounded per-symbol scan history in SQLite. Configure `SCAN_STATE_DB` to an absolute path on a persistent mounted disk (for example, a Render persistent-disk mount path) if state must survive service restarts. The default `./data/scan_state.sqlite3` is local filesystem storage and may be ephemeral on hosted platforms without a persistent disk. SQLite WAL and transaction locking support multiple application workers sharing the same local database file; do not point separate hosts at an ordinary local path and expect shared state.
 
 Historical scanner requests use provider-specific pacing and bounded retries. Defaults are a 250 ms minimum interval between attempts per provider, at most three attempts, and exponential backoff starting at 500 ms. Only recognized transient/rate-limit failures (HTTP 429/5xx, rate-limit wording, timeouts and connectivity failures) are retried. Authentication/permission failures such as HTTP 401/403 are not retried. These defaults are configurable with `PROVIDER_MIN_INTERVAL_SECONDS`, `PROVIDER_MAX_ATTEMPTS` and `PROVIDER_RETRY_BACKOFF_SECONDS`. Broker plan quotas still apply; this pacing is a conservative client-side guard, not a guarantee of quota compliance. The scanner remains request-triggered and does not run on a background schedule.
+
+
+## Optional background scanner worker
+
+The service includes an opt-in scheduled historical scanner worker. It is **disabled by default**. To enable it, set `BACKGROUND_SCANNER_ENABLED=true`, provide `BACKGROUND_SCANNER_CONFIG` as JSON matching the rotating scanner request (provider, start_time and end_time are required), and set `BACKGROUND_SCANNER_INTERVAL_SECONDS` (minimum 10 seconds). The worker scans one rotating batch per cycle. It reports state, last start/completion/success, run count and consecutive failures at `GET /scanner/worker/status`; `GET /health` also includes worker state.
+
+FastAPI lifespan starts and stops the worker. Shutdown waits up to `BACKGROUND_SCANNER_SHUTDOWN_TIMEOUT_SECONDS`; if a broker request is still running, status reports `STOPPING` rather than claiming a clean stop. Errors are recorded by exception type only, not raw messages that could contain account details. The worker continues after an individual scan failure and retries at the next scheduled cycle; provider-level transient retries remain bounded by the request controller.
+
+**Deployment safety:** do not enable the worker until instrument masters, provider credentials/entitlements, broker quotas, persistent-disk configuration and historical request behavior are verified. Run exactly one Uvicorn worker/one service instance while using this in-process scheduler; multiple replicas would each start their own scheduled worker. SQLite is suitable for a single host with a persistent mounted disk, not as a cross-host shared database. The worker is request-triggered historical scanning on a schedule, not a continuous tick stream, full-universe scan in one cycle, or a guarantee of alerts before market moves. Notifications are not implemented.
