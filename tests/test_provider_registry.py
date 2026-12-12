@@ -29,11 +29,12 @@ class ProviderRegistryTests(unittest.TestCase):
     def test_fyers_credentials_do_not_claim_live_connection_or_permission(self):
         result = get_provider_statuses({
             "FYERS_CLIENT_ID": "APP-100",
-            "FYERS_ACCESS_TOKEN": "dummy",
+            "FYERS_APP_SECRET": "dummy-secret",
+            "FYERS_REDIRECT_URI": "https://example.test/fyers/auth/callback",
         })
         fyers = result["providers"]["fyers"]
         self.assertTrue(fyers["credentials_configured"])
-        self.assertEqual(fyers["connection_status"], "NOT_CHECKED_CREDENTIALS_CONFIGURED")
+        self.assertEqual(fyers["connection_status"], "AUTH_REQUIRED")
         self.assertEqual(fyers["account_permissions"], "NOT_VERIFIED")
         self.assertEqual(fyers["capabilities"]["streaming_websocket"], "IMPLEMENTED_ADAPTER_PENDING_ACCOUNT_VERIFICATION")
         self.assertEqual(fyers["capabilities"]["market_depth"], "IMPLEMENTED_VIA_FEED_ADAPTER_PENDING_ACCOUNT_VERIFICATION")
