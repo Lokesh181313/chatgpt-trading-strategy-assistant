@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Indian Market Intelligence API
-  version: 1.8.0
+  version: 1.9.0
   description: Read-only Groww and FYERS market data and India cash-market session clock classification. No order execution.
 servers:
   - url: https://YOUR-RENDER-SERVICE.onrender.com
@@ -125,6 +125,95 @@ paths:
           description: Provider adapter not implemented
         "502":
           description: Provider API error
+  /scanner/universe/rotate:
+    post:
+      operationId: scanNextRotatingUniversePage
+      summary: Automatically rotate to the next broker instrument batch and scan historical candles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, start_time, end_time]
+              properties:
+                provider:
+                  type: string
+                  enum: [groww, fyers]
+                exchange:
+                  type: string
+                  enum: [NSE, BSE]
+                  default: NSE
+                instrument_type:
+                  type: string
+                  enum: [EQUITY, FUTURE, OPTION, INDEX]
+                  default: EQUITY
+                query:
+                  type: string
+                max_symbols:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                  default: 20
+                start_time:
+                  type: string
+                end_time:
+                  type: string
+                interval:
+                  type: string
+                  default: 5minute
+                segment:
+                  type: string
+                  enum: [CASH, FNO]
+                  default: CASH
+                capital:
+                  type: number
+                  exclusiveMinimum: 0
+                  default: 100000
+                risk_percent:
+                  type: number
+                  exclusiveMinimum: 0
+                  maximum: 2
+                  default: 0.5
+                breakout_lookback:
+                  type: integer
+                  minimum: 10
+                  maximum: 50
+                  default: 20
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                  default: 20
+      responses:
+        "200":
+          description: Selected rotating batch, ranked results and scan-history summary
+  /scanner/history:
+    get:
+      operationId: getScannerHistory
+      summary: Read recent per-symbol historical scan records
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+        - name: provider
+          in: query
+          schema:
+            type: string
+            enum: [groww, fyers]
+      responses:
+        "200":
+          description: Recent scan history and coordinator status
+  /scanner/rotation/status:
+    get:
+      operationId: getScannerRotationStatus
+      summary: Read current in-process scanner cursors and history capacity
+      responses:
+        "200":
+          description: Rotation cursor and scan-history status
   /scanner/universe/fetch:
     post:
       operationId: scanInstrumentUniverse
