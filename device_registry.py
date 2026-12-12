@@ -77,6 +77,17 @@ class DeviceTokenRegistry:
         now = datetime.now(timezone.utc).isoformat()
         with self._lock, closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
+            existing_device = db.execute(
+                "SELECT 1 FROM registered_devices WHERE user_id=? AND device_id=?",
+                (user_id, device_id),
+            ).fetchone()
+            device_count = db.execute(
+                "SELECT COUNT(*) AS n FROM registered_devices WHERE user_id=?",
+                (user_id,),
+            ).fetchone()["n"]
+            if existing_device is None and device_count >= 10:
+                db.rollback()
+                raise ValueError("maximum of 10 registered devices per user reached")
             owner = db.execute(
                 "SELECT user_id,device_id FROM registered_devices WHERE token_hash=?",
                 (token_hash,),
