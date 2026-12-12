@@ -1,0 +1,76 @@
+import unittest
+from unittest.mock import Mock
+
+from fcm_dispatcher import FCMConfigurationError, FCMTopicDispatcher
+
+
+class FakeCredentials:
+    token = "test-access-token"
+
+    def refresh(self):
+        return None
+
+
+class FakeAlertStore:
+    def get_alert_by_fingerprint(self, fingerprint):
+        if fingerprint != "known":
+            return None
+        return {
+            "fingerprint": "known", "symbol": "RELIANCE",
+            "signal": "BUY_WATCH", "severity": "HIGH", "score": 84,
+        }
+
+
+class FCMDispatcherTests(unittest.TestCase):
+    def test_not_configured_is_disabled(self):
+        self.assertFalse(FCMTopicDispatcher.configured("", "", ""))
+        dispatcher = FCMTopicDispatcher(FakeAlertStore(), "", "", "")
+        with self.assertRaises(FCMConfigurationError):
+            dispatcher({"alert_fingerprint": "known"})
+
+    def test_rejects_invalid_topic(self):
+        self.assertFalse(FCMTopicDispatcher.configured("{}", "project", "bad topic"))
+
+    def test_sends_historical_review_alert_to_configured_topic(self):
+        post = Mock()
+        response = Mock()
+        post.return_value = response
+        dispatcher = FCMTopicDispatcher(
+            FakeAlertStore(), '{"type":"service_account"}', "project-123", "market-alerts",
+            credentials_factory=lambda info: FakeCredentials(),
+            http_post=post,
+        )
+        dispatcher({"alert_fingerprint": "known"})
+        response.raise_for_status.assert_called_once()
+        args, kwargs = post.call_args
+        self.assertIn("/projects/project-123/messages:send", args[0])
+        self.assertEqual(kwargs["json"]["message"]["topic"], "market-alerts")
+        self.assertEqual(kwargs["json"]["message"]["data"]["data_freshness"], "HISTORICAL")
+        self.assertIn("Manual review required", kwargs["json"]["message"]["notification"]["body"])
+        self.assertEqual(kwargs["timeout"], 10)
+
+    def test_missing_alert_fails_without_sending(self):
+        post = Mock()
+        dispatcher = FCMTopicDispatcher(
+            FakeAlertStore(), '{"type":"service_account"}', "project-123", "market-alerts",
+            credentials_factory=lambda info: FakeCredentials(), http_post=post,
+        )
+        with self.assertRaises(ValueError):
+            dispatcher({"alert_fingerprint": "missing"})
+        post.assert_not_called()
+
+    def test_http_error_propagates_for_outbox_retry(self):
+        post = Mock()
+        response = Mock()
+        response.raise_for_status.side_effect = TimeoutError()
+        post.return_value = response
+        dispatcher = FCMTopicDispatcher(
+            FakeAlertStore(), '{"type":"service_account"}', "project-123", "market-alerts",
+            credentials_factory=lambda info: FakeCredentials(), http_post=post,
+        )
+        with self.assertRaises(TimeoutError):
+            dispatcher({"alert_fingerprint": "known"})
+
+
+if __name__ == "__main__":
+    unittest.main()
