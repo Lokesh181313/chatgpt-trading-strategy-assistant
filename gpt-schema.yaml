@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Indian Market Intelligence API
-  version: 2.0.0
+  version: 2.1.0
   description: Read-only Groww and FYERS market data and India cash-market session clock classification. No order execution.
 servers:
   - url: https://YOUR-RENDER-SERVICE.onrender.com
@@ -207,6 +207,13 @@ paths:
       responses:
         "200":
           description: Recent scan history and coordinator status
+  /scanner/worker/status:
+    get:
+      operationId: getBackgroundScannerStatus
+      summary: Report optional scheduled scanner worker state and health
+      responses:
+        "200":
+          description: Worker lifecycle, last run timestamps, run count and failure status
   /scanner/rotation/status:
     get:
       operationId: getScannerRotationStatus
