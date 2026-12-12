@@ -67,13 +67,13 @@ class LiveStreamService:
             on_message=self._on_fyers_message,
             on_status=self._status_callback("fyers"),
         )
-        adapter.start(symbols, mode=mode)
-        self._adapters["fyers"] = adapter
         self._statuses["fyers"] = {
             "status": "START_REQUESTED",
             "symbols_requested": len(symbols),
             "mode": mode,
         }
+        adapter.start(symbols, mode=mode)
+        self._adapters["fyers"] = adapter
 
     def start_groww(self, instruments, feed_type="ltp"):
         if "groww" in self._adapters:
@@ -82,13 +82,13 @@ class LiveStreamService:
             on_message=lambda msg: self._on_groww_message(msg, instruments),
             on_status=self._status_callback("groww"),
         )
-        adapter.start(instruments, feed_type=feed_type)
-        self._adapters["groww"] = adapter
         self._statuses["groww"] = {
             "status": "START_REQUESTED",
             "symbols_requested": len(instruments),
             "feed_type": feed_type,
         }
+        adapter.start(instruments, feed_type=feed_type)
+        self._adapters["groww"] = adapter
 
     def status(self):
         return {
