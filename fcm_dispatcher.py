@@ -17,7 +17,7 @@ class FCMConfigurationError(RuntimeError):
 class FCMTopicDispatcher:
     def __init__(self, alert_store, service_account_json: str | None = None,
                  project_id: str | None = None, topic: str | None = None,
-                 credentials_factory=None, http_post=None):
+                 broadcast_ack: bool | None = None, credentials_factory=None, http_post=None):
         self.alert_store = alert_store
         self.service_account_json = service_account_json or os.getenv("FCM_SERVICE_ACCOUNT_JSON")
         self.project_id = project_id or os.getenv("FCM_PROJECT_ID")
