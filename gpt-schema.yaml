@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Indian Market Intelligence API
-  version: 1.3.0
+  version: 1.4.0
   description: Read-only Groww and FYERS market data and India cash-market session clock classification. No order execution.
 servers:
   - url: https://YOUR-RENDER-SERVICE.onrender.com
@@ -125,6 +125,42 @@ paths:
           description: Provider adapter not implemented
         "502":
           description: Provider API error
+  /market-data/stream/status:
+    get:
+      operationId: getMarketStreamStatus
+      summary: Get local live-market stream-store status
+      responses:
+        "200":
+          description: In-process stream store status; does not prove upstream connection
+  /market-data/stream/latest:
+    get:
+      operationId: getLatestMarketTicks
+      summary: Get latest normalized ticks received by this process
+      parameters:
+        - name: symbol
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Latest stored tick or map of ticks
+  /market-data/stream/alerts:
+    get:
+      operationId: getMarketThresholdAlerts
+      summary: Get local price-threshold alerts
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Locally generated threshold alerts, not forecasts
   /providers:
     get:
       operationId: getProviderCapabilities
