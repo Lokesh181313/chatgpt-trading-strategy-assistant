@@ -35,6 +35,8 @@ class ProviderRegistryTests(unittest.TestCase):
         self.assertTrue(fyers["credentials_configured"])
         self.assertEqual(fyers["connection_status"], "NOT_CHECKED_CREDENTIALS_CONFIGURED")
         self.assertEqual(fyers["account_permissions"], "NOT_VERIFIED")
+        self.assertEqual(fyers["capabilities"]["streaming_websocket"], "IMPLEMENTED_ADAPTER_PENDING_ACCOUNT_VERIFICATION")
+        self.assertEqual(fyers["capabilities"]["market_depth"], "IMPLEMENTED_VIA_FEED_ADAPTER_PENDING_ACCOUNT_VERIFICATION")
 
     def test_order_execution_is_disabled_for_every_provider(self):
         result = get_provider_statuses({
