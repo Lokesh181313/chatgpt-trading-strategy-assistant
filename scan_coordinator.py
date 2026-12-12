@@ -1,22 +1,54 @@
-"""Thread-safe in-process rotation and bounded scan history.
-
-State is intentionally ephemeral: use a durable database before multi-worker deployment.
-"""
+"""SQLite-backed shared scan cursors and bounded scan history."""
 from __future__ import annotations
 
-from collections import deque
+import os
+import sqlite3
 from datetime import datetime, timezone
+from pathlib import Path
 from threading import RLock
 from typing import Any
 
 
 class ScanCoordinator:
-    def __init__(self, history_limit: int = 1000):
+    def __init__(self, history_limit: int = 1000, database_path: str | None = None):
         if history_limit < 1:
             raise ValueError("history_limit must be positive")
+        self.history_limit = history_limit
+        self.database_path = database_path or os.getenv(
+            "SCAN_STATE_DB", "./data/scan_state.sqlite3"
+        )
+        Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = RLock()
-        self._cursors: dict[str, int] = {}
-        self._history = deque(maxlen=history_limit)
+        with self._connect() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS scan_cursors (
+                    scan_key TEXT PRIMARY KEY,
+                    next_offset INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS scan_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    scan_key TEXT NOT NULL,
+                    scanned_at TEXT NOT NULL,
+                    symbol TEXT NOT NULL,
+                    action TEXT,
+                    confluence_score REAL,
+                    close REAL,
+                    provider TEXT,
+                    data_received_at TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_scan_history_key_id
+                    ON scan_history(scan_key, id DESC);
+                CREATE INDEX IF NOT EXISTS idx_scan_history_id
+                    ON scan_history(id DESC);
+            """)
+
+    def _connect(self):
+        db = sqlite3.connect(self.database_path, timeout=15, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA busy_timeout=15000")
+        db.execute("PRAGMA journal_mode=WAL")
+        return db
 
     @staticmethod
     def key(provider: str, exchange: str, instrument_type: str, query: str | None) -> str:
@@ -28,63 +60,91 @@ class ScanCoordinator:
     def reserve_page(self, key: str, total: int, batch_size: int) -> dict[str, Any]:
         if total < 0 or batch_size < 1:
             raise ValueError("total must be non-negative and batch_size positive")
-        with self._lock:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock, self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT next_offset FROM scan_cursors WHERE scan_key=?", (key,)
+            ).fetchone()
             if total == 0:
-                self._cursors[key] = 0
-                return {"offset": 0, "limit": batch_size, "next_offset": 0}
-            offset = self._cursors.get(key, 0) % total
-            page_limit = min(batch_size, total - offset)
-            next_offset = 0 if offset + page_limit >= total else offset + page_limit
-            self._cursors[key] = next_offset
-            return {
-                "offset": offset, "limit": page_limit,
-                "next_offset": next_offset,
-            }
+                offset, page_limit, next_offset = 0, batch_size, 0
+            else:
+                offset = (row["next_offset"] if row else 0) % total
+                page_limit = min(batch_size, total - offset)
+                next_offset = 0 if offset + page_limit >= total else offset + page_limit
+            db.execute("""
+                INSERT INTO scan_cursors(scan_key,next_offset,updated_at)
+                VALUES(?,?,?)
+                ON CONFLICT(scan_key) DO UPDATE SET
+                    next_offset=excluded.next_offset, updated_at=excluded.updated_at
+            """, (key, next_offset, now))
+            db.commit()
+        return {"offset": offset, "limit": page_limit, "next_offset": next_offset}
 
     def record(self, scan_key: str, results: list[dict], errors: list[dict]) -> dict:
         now = datetime.now(timezone.utc).isoformat()
         seen: set[str] = set()
-        saved = []
-        with self._lock:
-            for item in results:
-                symbol = str(item.get("symbol", "")).strip()
-                if not symbol or symbol in seen:
-                    continue
-                seen.add(symbol)
-                entry = {
-                    "scan_key": scan_key,
-                    "scanned_at": now,
-                    "symbol": symbol,
-                    "action": item.get("action"),
-                    "confluence_score": item.get("confluence_score"),
-                    "close": item.get("close"),
-                    "provider": item.get("provider"),
-                    "data_received_at": item.get("data_received_at"),
-                }
-                self._history.append(entry)
-                saved.append(entry)
-            return {
-                "recorded": len(saved),
-                "duplicates_suppressed": max(0, len(results) - len(saved)),
-                "history_size": len(self._history),
-                "error_count": len(errors),
-            }
+        rows = []
+        for item in results:
+            symbol = str(item.get("symbol", "")).strip()
+            if not symbol or symbol in seen:
+                continue
+            seen.add(symbol)
+            rows.append((
+                scan_key, now, symbol, item.get("action"),
+                item.get("confluence_score"), item.get("close"),
+                item.get("provider"), item.get("data_received_at"),
+            ))
+        with self._lock, self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.executemany("""
+                INSERT INTO scan_history(
+                    scan_key,scanned_at,symbol,action,confluence_score,
+                    close,provider,data_received_at
+                ) VALUES(?,?,?,?,?,?,?,?)
+            """, rows)
+            db.execute("""
+                DELETE FROM scan_history WHERE id NOT IN
+                (SELECT id FROM scan_history ORDER BY id DESC LIMIT ?)
+            """, (self.history_limit,))
+            size = db.execute("SELECT COUNT(*) AS n FROM scan_history").fetchone()["n"]
+            db.commit()
+        return {
+            "recorded": len(rows),
+            "duplicates_suppressed": max(0, len(results) - len(rows)),
+            "history_size": size,
+            "error_count": len(errors),
+        }
 
     def history(self, limit: int = 100, scan_key: str | None = None) -> list[dict]:
         if not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
-        with self._lock:
-            values = list(self._history)
-        if scan_key:
-            values = [item for item in values if item["scan_key"] == scan_key]
-        return values[-limit:][::-1]
+        with self._connect() as db:
+            if scan_key:
+                rows = db.execute("""
+                    SELECT scan_key,scanned_at,symbol,action,confluence_score,
+                           close,provider,data_received_at
+                    FROM scan_history WHERE scan_key=? ORDER BY id DESC LIMIT ?
+                """, (scan_key, limit)).fetchall()
+            else:
+                rows = db.execute("""
+                    SELECT scan_key,scanned_at,symbol,action,confluence_score,
+                           close,provider,data_received_at
+                    FROM scan_history ORDER BY id DESC LIMIT ?
+                """, (limit,)).fetchall()
+        return [dict(row) for row in rows]
 
     def status(self) -> dict:
-        with self._lock:
-            return {
-                "cursor_count": len(self._cursors),
-                "cursors": dict(self._cursors),
-                "history_size": len(self._history),
-                "history_capacity": self._history.maxlen,
-                "persistence": "in_process_only",
-            }
+        with self._connect() as db:
+            cursors = db.execute(
+                "SELECT scan_key,next_offset FROM scan_cursors ORDER BY scan_key"
+            ).fetchall()
+            size = db.execute("SELECT COUNT(*) AS n FROM scan_history").fetchone()["n"]
+        return {
+            "cursor_count": len(cursors),
+            "cursors": {row["scan_key"]: row["next_offset"] for row in cursors},
+            "history_size": size,
+            "history_capacity": self.history_limit,
+            "persistence": "sqlite_shared_file",
+            "database_path_configured": bool(self.database_path),
+        }
