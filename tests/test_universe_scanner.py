@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from app import scan_instrument_universe
+from fyers_client import FyersAPIError
 from market_data_contracts import ProviderResponse
 
 
@@ -52,6 +53,61 @@ class UniverseScannerTests(unittest.TestCase):
             result["errors"][0]["data_quality"]["rejection_reasons"],
         )
         get_provider.assert_called_once_with("fyers")
+
+    @patch("app.get_market_data_provider")
+    @patch("app.instrument_master.list_instruments")
+    def test_transient_provider_failure_is_marked_retryable(self, list_instruments, get_provider):
+        class FailingProvider:
+            def get_historical_candles(self, **kwargs):
+                raise FyersAPIError("Unable to reach FYERS market-data API.")
+
+        list_instruments.return_value = {
+            "provider": "fyers", "exchange": "NSE", "instrument_type": "EQUITY",
+            "total": 1, "offset": 0, "limit": 1,
+            "results": [{
+                "symbol": "NSE:TEST-EQ", "provider": "fyers",
+                "exchange": "NSE", "instrument_type": "EQUITY",
+            }],
+        }
+        get_provider.return_value = FailingProvider()
+        req = SimpleNamespace(
+            provider="fyers", exchange="NSE", instrument_type="EQUITY",
+            query=None, offset=0, max_symbols=1, start_time="2026-01-01",
+            end_time="2026-01-10", interval="5minute", segment="CASH",
+            capital=100000, risk_percent=.5, breakout_lookback=20, limit=20,
+        )
+        result = scan_instrument_universe(req)
+        self.assertEqual(result["retryable_error_count"], 1)
+        self.assertEqual(result["permanent_error_count"], 0)
+        self.assertTrue(result["errors"][0]["retryable"])
+        self.assertEqual(result["errors"][0]["error_category"], "transient_provider_failure")
+
+    @patch("app.get_market_data_provider")
+    @patch("app.instrument_master.list_instruments")
+    def test_validation_failure_is_permanent_not_retryable(self, list_instruments, get_provider):
+        class FailingProvider:
+            def get_historical_candles(self, **kwargs):
+                raise ValueError("Invalid symbol")
+
+        list_instruments.return_value = {
+            "provider": "fyers", "exchange": "NSE", "instrument_type": "EQUITY",
+            "total": 1, "offset": 0, "limit": 1,
+            "results": [{
+                "symbol": "NSE:TEST-EQ", "provider": "fyers",
+                "exchange": "NSE", "instrument_type": "EQUITY",
+            }],
+        }
+        get_provider.return_value = FailingProvider()
+        req = SimpleNamespace(
+            provider="fyers", exchange="NSE", instrument_type="EQUITY",
+            query=None, offset=0, max_symbols=1, start_time="2026-01-01",
+            end_time="2026-01-10", interval="5minute", segment="CASH",
+            capital=100000, risk_percent=.5, breakout_lookback=20, limit=20,
+        )
+        result = scan_instrument_universe(req)
+        self.assertEqual(result["retryable_error_count"], 0)
+        self.assertEqual(result["permanent_error_count"], 1)
+        self.assertFalse(result["errors"][0]["retryable"])
 
     @patch("app.instrument_master.list_instruments")
     def test_empty_universe_returns_no_trade_data(self, list_instruments):
