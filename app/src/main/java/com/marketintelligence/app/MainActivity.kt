@@ -220,22 +220,22 @@ class MainActivity : Activity() {
             val normalized = json.optJSONObject("normalized")
             val quotes = normalized?.optJSONArray("quotes")
             val output = StringBuilder()
-            output.append("FYERS MARKET DASHBOARD\\n")
-            output.append("Quote snapshot received: ${json.optString("received_at", "N/A")}\\n")
-            output.append("Freshness: ${normalized?.optString("freshness", "UNKNOWN")}\\n")
-            output.append("Note: Quote API does not provide a verified last-trade timestamp.\\n\\n")
+            output.append("FYERS MARKET DASHBOARD\n")
+            output.append("Quote snapshot received: ${json.optString("received_at", "N/A")}\n")
+            output.append("Freshness: ${normalized?.optString("freshness", "UNKNOWN")}\n")
+            output.append("Note: Quote API does not provide a verified last-trade timestamp.\n\n")
             if (quotes == null || quotes.length() == 0) {
                 output.append("No quote rows returned. Check symbol availability and FYERS permissions.")
             } else {
                 for (i in 0 until quotes.length()) {
                     val item = quotes.optJSONObject(i) ?: continue
-                    output.append("${item.optString("symbol", "Unknown")}\\n")
+                    output.append("${item.optString("symbol", "Unknown")}\n")
                     output.append("LTP: ${item.opt("last_price") ?: "N/A"}")
-                    output.append(" | Change: ${item.opt("change_percent") ?: "N/A"}%\\n")
+                    output.append(" | Change: ${item.opt("change_percent") ?: "N/A"}%\n")
                     output.append("Open: ${item.opt("open") ?: "N/A"}")
                     output.append("  High: ${item.opt("high") ?: "N/A"}")
-                    output.append("  Low: ${item.opt("low") ?: "N/A"}\\n")
-                    output.append("Volume: ${item.opt("volume") ?: "N/A"}\\n\\n")
+                    output.append("  Low: ${item.opt("low") ?: "N/A"}\n")
+                    output.append("Volume: ${item.opt("volume") ?: "N/A"}\n\n")
                 }
             }
             output.toString()
