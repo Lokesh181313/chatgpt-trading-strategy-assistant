@@ -50,6 +50,21 @@ class LiveStreamServiceTests(unittest.TestCase):
         self.assertEqual(store.latest("NSE:CASH:2885")["ltp"], 88.2)
 
     @patch("streaming_service.FyersDataStream", FakeFyersAdapter)
+    def test_fyers_json_string_message_is_normalized_and_marks_first_tick(self):
+        service = LiveStreamService()
+        service._on_fyers_message('{"symbol":"NSE:RELIANCE-EQ","ltp":1284.7}')
+        latest = service.store.latest("NSE:RELIANCE-EQ")
+        self.assertEqual(latest["ltp"], 1284.7)
+        self.assertTrue(service.status()["store"]["first_tick_received"])
+
+    def test_connected_socket_is_distinct_from_first_tick(self):
+        service = LiveStreamService()
+        service._status_callback("fyers")("CONNECTED", "socket connected")
+        status = service.status()
+        self.assertTrue(status["store"]["connected"])
+        self.assertFalse(status["store"]["first_tick_received"])
+        self.assertTrue(status["providers"]["fyers"]["socket_connected"])
+
     def test_duplicate_provider_stream_start_is_rejected(self):
         service = LiveStreamService()
         service.start_fyers(["NSE:SBIN-EQ"])
