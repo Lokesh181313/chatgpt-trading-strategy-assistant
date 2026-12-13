@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "exchange": "NSE",
+  "calendar_year": 2026,
+  "calendar_version": "NSE-2026-v1",
+  "evidence_scope": {
+    "supported": [
+      "Published 2026 full-day holiday notices for NSE Capital Market and Futures & Options segments",
+      "NSE additional January 15, 2026 holiday notices for both segments"
+    ],
+    "not_established": [
+      "A complete per-date trading calendar",
+      "Weekend or ad-hoc session status for every date",
+      "Instrument-specific session classification",
+      "Intraday session windows or candle schedules"
+    ],
+    "signal_authorization": false
+  },
+  "source_documents": [
+    {
+      "source_reference": "NSE/CMTR/71775",
+      "published_date": "2025-12-12",
+      "segment": "NSE_CM",
+      "source_url": "https://nsearchives.nseindia.com/content/circulars/CMTR71775.pdf",
+      "file_name": "CMTR71775.pdf",
+      "sha256": "aa97e0afc0ce394097f2fc62631c68e3c2e4c7c23541ed35f21d9fc06b0dcacb",
+      "verified_from_uploaded_original": true
+    },
+    {
+      "source_reference": "NSE/FAOP/71777",
+      "published_date": "2025-12-12",
+      "segment": "NSE_FO",
+      "source_url": "https://nsearchives.nseindia.com/content/circulars/FAOP71777.pdf",
+      "file_name": "FAOP71777.pdf",
+      "sha256": "5a2079cd78b2e6b536ef0d28300e63b645721bed22cc82a91facf5945f3296ea",
+      "verified_from_uploaded_original": true
+    },
+    {
+      "source_reference": "NSE/CMTR/72260",
+      "published_date": "2026-01-12",
+      "segment": "NSE_CM",
+      "source_url": "https://nsearchives.nseindia.com/content/circulars/CMTR72260.pdf",
+      "file_name": "CMTR72260.pdf",
+      "sha256": "c5d32a838b46d5044717b830a4793479a51a40f8e4e19d3896c65682d15b6ebc",
+      "verified_from_uploaded_original": true
+    },
+    {
+      "source_reference": "NSE/FAOP/72262",
+      "published_date": "2026-01-12",
+      "segment": "NSE_FO",
+      "source_url": "https://nsearchives.nseindia.com/content/circulars/FAOP72262.pdf",
+      "file_name": "FAOP72262.pdf",
+      "sha256": "f98ae37cf6a6f8c18b1064b0551599d084c4b4a27804842c487f0da43fea8f0f",
+      "verified_from_uploaded_original": true
+    }
+  ]
+}
