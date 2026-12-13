@@ -52,3 +52,25 @@ jobs:
           python -m unittest discover -s tests -p "test_postgres_scan_coordinator.py" -v
           python -m unittest discover -s tests -p "test_fcm_dispatcher.py" -v
           python -m unittest discover -s tests -p "test_private_fcm_dispatcher.py" -v
+
+  neon-scan-state-integration:
+    runs-on: ubuntu-latest
+    if: ${{ vars.RUN_NEON_SCAN_TESTS == 'true' }}
+    env:
+      TEST_DATABASE_URL: ${{ secrets.NEON_SCAN_TEST_DATABASE_URL }}
+      TEST_DATABASE_SCHEMA: app_private_scan_test
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install application dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run isolated Neon scan-state integration tests
+        if: env.TEST_DATABASE_URL != ''
+        run: python -m unittest discover -s tests -p "test_postgres_scan_coordinator.py" -v
+      - name: Explain skipped Neon integration
+        if: env.TEST_DATABASE_URL == ''
+        run: echo "Neon integration skipped because NEON_SCAN_TEST_DATABASE_URL is not configured."
