@@ -5,7 +5,9 @@ exchange notices, trading days, expiry status, or instrument classifications.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, date
+import re
+from urllib.parse import urlsplit
 from typing import Any
 
 
@@ -28,14 +30,37 @@ def validate_calendar_evidence(record: dict[str, Any]) -> dict[str, Any]:
         return {"valid": False, "status": "UNKNOWN", "reasons": ["record_invalid"]}
 
     required_text = ("exchange", "segment", "session_date", "calendar_version",
-                     "source_url", "source_reference")
+                     "source_url", "source_reference", "source_sha256")
     reasons = [f"{key}_missing" for key in required_text
                if not isinstance(record.get(key), str) or not record[key].strip()]
 
     source_url = record.get("source_url")
     if isinstance(source_url, str) and source_url.strip():
-        if not source_url.startswith("https://"):
-            reasons.append("source_url_not_https")
+        try:
+            parsed_url = urlsplit(source_url)
+            host = (parsed_url.hostname or "").lower()
+            official_host = (
+                host == "nseindia.com" or host.endswith(".nseindia.com")
+                or host == "bseindia.com" or host.endswith(".bseindia.com")
+            )
+            if parsed_url.scheme != "https":
+                reasons.append("source_url_not_https")
+            if not official_host:
+                reasons.append("source_host_not_official_exchange_domain")
+        except ValueError:
+            reasons.append("source_url_invalid")
+
+    session_date = record.get("session_date")
+    if isinstance(session_date, str) and session_date.strip():
+        try:
+            date.fromisoformat(session_date)
+        except ValueError:
+            reasons.append("session_date_invalid")
+
+    source_hash = record.get("source_sha256")
+    if isinstance(source_hash, str) and source_hash.strip():
+        if re.fullmatch(r"[0-9a-fA-F]{64}", source_hash) is None:
+            reasons.append("source_sha256_invalid")
 
     for key in ("source_published_at", "verified_at"):
         if not _aware_iso(record.get(key)):
