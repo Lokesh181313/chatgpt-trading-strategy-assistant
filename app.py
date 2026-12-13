@@ -97,6 +97,11 @@ app = FastAPI(
 )
 
 
+class FyersStreamStartRequest(BaseModel):
+    symbols: List[str] = Field(min_length=1, max_length=100)
+    mode: Literal["SymbolUpdate"] = "SymbolUpdate"
+
+
 class GrowwLTPRequest(BaseModel):
     exchange_symbols: List[str] = Field(min_length=1, max_length=50)
     segment: Literal["CASH", "FNO"] = "CASH"
@@ -327,6 +332,38 @@ def market_stream_sdk_status():
         "mode": "read-only",
         "note": "This checks SDK import only; it does not authenticate or open a WebSocket.",
     }
+
+
+@app.post("/market-data/stream/fyers/start")
+def market_stream_fyers_start(
+    req: FyersStreamStartRequest,
+    user_id: str = Depends(require_firebase_user),
+):
+    """Start a user-authorized, read-only FYERS market-data stream."""
+    symbols = list(dict.fromkeys(s.strip().upper() for s in req.symbols if s.strip()))
+    if not symbols:
+        raise HTTPException(status_code=400, detail="At least one valid FYERS symbol is required.")
+    try:
+        live_stream_service.start_fyers(symbols, mode=req.mode)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"FYERS stream could not start ({type(exc).__name__}).") from None
+    return {
+        "provider": "fyers",
+        "status": live_stream_service.status()["providers"]["fyers"]["status"],
+        "symbols_requested": len(symbols),
+        "mode": req.mode,
+        "read_only": True,
+        "note": "A start request is not proof of live ticks; verify stream status and latest data.",
+    }
+
+
+@app.post("/market-data/stream/fyers/stop")
+def market_stream_fyers_stop(user_id: str = Depends(require_firebase_user)):
+    """Stop the FYERS market-data stream; never affects broker orders."""
+    result = live_stream_service.stop_fyers()
+    return {"provider": "fyers", **result, "read_only": True}
 
 
 @app.get("/market-data/stream/latest")
