@@ -46,3 +46,22 @@ def build_expected_candle_times(
     if any(current <= previous for previous, current in zip(expected, expected[1:])):
         raise ValueError("Session windows overlap or duplicate candle starts.")
     return [stamp.isoformat() for stamp in expected]
+
+
+def resolve_calendar_date(*, calendar: dict[str, Any], segment: str, session_date: str) -> dict[str, Any]:
+    """Resolve only dates explicitly covered by a versioned calendar fixture.
+
+    Unknown dates return UNKNOWN; this function never infers weekdays or
+    assumes that an unlisted date is a trading day.
+    """
+    segments = calendar.get("segments") if isinstance(calendar, dict) else None
+    config = segments.get(segment) if isinstance(segments, dict) else None
+    if not isinstance(config, dict):
+        return {"status": "UNKNOWN", "session_windows": [], "reason": "segment_calendar_not_available"}
+    holidays = config.get("full_day_holidays", [])
+    if session_date in holidays:
+        return {"status": "CLOSED", "session_windows": [], "reason": "official_full_day_holiday"}
+    for special in config.get("special_sessions", []):
+        if special.get("date") == session_date:
+            return {"status": "SPECIAL_SESSION", "session_windows": special.get("sessions", []), "reason": "official_special_session"}
+    return {"status": "UNKNOWN", "session_windows": [], "reason": "date_not_explicitly_covered"}
