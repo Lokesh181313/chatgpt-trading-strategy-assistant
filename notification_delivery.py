@@ -13,6 +13,8 @@ from pathlib import Path
 from threading import RLock
 from typing import Callable
 
+from scan_alerts import has_verified_alert_quality
+
 
 ALLOWED_CHANNELS = {"email", "push", "webhook"}
 SEVERITY_RANK = {"MEDIUM": 1, "HIGH": 2}
@@ -95,7 +97,11 @@ class NotificationDeliveryStore:
         min_rank = SEVERITY_RANK[prefs["min_severity"]]
         now = datetime.now(timezone.utc).isoformat()
         rows = []
+        quality_suppressed = 0
         for alert in alerts:
+            if not has_verified_alert_quality(alert):
+                quality_suppressed += 1
+                continue
             if SEVERITY_RANK.get(str(alert.get("severity", "")).upper(), 0) < min_rank:
                 continue
             fingerprint = alert.get("fingerprint")
@@ -117,6 +123,7 @@ class NotificationDeliveryStore:
             "queued": inserted,
             "awaiting_dispatch": inserted,
             "duplicates_suppressed": len(rows) - inserted,
+            "quality_suppressed": quality_suppressed,
             "note": "No channel dispatcher is registered; no external notification was sent.",
         }
 
