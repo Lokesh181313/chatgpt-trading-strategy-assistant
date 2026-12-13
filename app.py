@@ -515,7 +515,7 @@ def fetch_and_scan_technical_stocks(req: HistoricalScannerRequest):
 def scan_instrument_universe(req: UniverseScannerRequest):
     """Select a paginated broker-native universe and scan a bounded batch."""
     try:
-        if req.exact_symbol:
+        if getattr(req, "exact_symbol", None):
             # Instrument-master text search is substring-based. Filter again
             # by exact symbol before any market-data request is made.
             candidates = instrument_master.list_instruments(
