@@ -85,11 +85,16 @@ class PostgresScanCoordinator:
             raise ValueError("page offsets must be non-negative")
         expected = offset if expected_cursor is None else expected_cursor
         with self._connect() as db:
+            db.execute(
+                "INSERT INTO app_private.scan_cursors(scan_key,next_offset,updated_at) "
+                "VALUES(%s,0,%s) ON CONFLICT(scan_key) DO NOTHING",
+                (key, datetime.now(timezone.utc)),
+            )
             row = db.execute(
                 "SELECT next_offset FROM app_private.scan_cursors WHERE scan_key=%s FOR UPDATE",
                 (key,),
             ).fetchone()
-            current = int(row["next_offset"]) if row else 0
+            current = int(row["next_offset"])
             if current != expected:
                 return False
             db.execute("""
@@ -133,7 +138,6 @@ class PostgresScanCoordinator:
         if retry_delay_seconds < 0:
             raise ValueError("retry_delay_seconds must be non-negative")
         now = datetime.now(timezone.utc)
-        next_retry = now.timestamp() + retry_delay_seconds
         from datetime import timedelta
         next_retry_at = now + timedelta(seconds=retry_delay_seconds)
         rows = []
@@ -190,9 +194,9 @@ class PostgresScanCoordinator:
             return db.execute("""
                 SELECT id,scan_key,symbol,error_category,error_message,attempts,status,next_retry_at,lease_until
                 FROM app_private.scan_retry_queue
-                WHERE scan_key=%s AND status='PENDING' AND next_retry_at<=%
+                WHERE scan_key=%s AND status='PENDING' AND next_retry_at<=%s
                 ORDER BY next_retry_at,id LIMIT %s
-            """.replace("<=%", "<=%s"), (scan_key, now, limit)).fetchall()
+            """, (scan_key, now, limit)).fetchall()
 
     def finish_retry(self, retry_id: int, *, success: bool,
                      retry_delay_seconds: int = 60, terminal: bool = False) -> bool:
