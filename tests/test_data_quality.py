@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 from data_quality import assess_historical_data_quality, validate_expected_candle_schedule
-from exchange_sessions import build_expected_candle_times, resolve_calendar_date
+from exchange_sessions import build_expected_candle_times, resolve_calendar_date, resolve_regular_session_windows
 
 
 class HistoricalDataQualityTests(unittest.TestCase):
@@ -97,6 +97,16 @@ class HistoricalDataQualityTests(unittest.TestCase):
         self.assertFalse(result.signal_eligible)
         self.assertIn("source_time_unverified", result.rejection_reasons)
         self.assertIn("requested_range_unverified", result.rejection_reasons)
+
+    def test_regular_fno_profiles_require_verified_trading_day_and_product_class(self):
+        calendar_path = Path(__file__).resolve().parents[1] / "calendar_data" / "nse_2026.json"
+        calendar = json.loads(calendar_path.read_text(encoding="utf-8"))
+        unverified = resolve_regular_session_windows(calendar=calendar, segment="NSE_FO", profile="STOCK_DERIVATIVES", trading_day_verified=False)
+        stock = resolve_regular_session_windows(calendar=calendar, segment="NSE_FO", profile="STOCK_DERIVATIVES", trading_day_verified=True)
+        index_expiry = resolve_regular_session_windows(calendar=calendar, segment="NSE_FO", profile="INDEX_DERIVATIVES_EXPIRY", trading_day_verified=True)
+        self.assertEqual(unverified["status"], "UNKNOWN")
+        self.assertEqual(stock["session_windows"][0]["close"], "15:45:00")
+        self.assertEqual(index_expiry["session_windows"][0]["close"], "15:30:00")
 
     def test_versioned_nse_calendar_resolves_holiday_special_and_unknown_dates(self):
         calendar_path = Path(__file__).resolve().parents[1] / "calendar_data" / "nse_2026.json"
