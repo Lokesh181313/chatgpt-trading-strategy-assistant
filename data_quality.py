@@ -150,3 +150,45 @@ def assess_historical_data_quality(
         signal_eligible=eligible,
         rejection_reasons=tuple(dict.fromkeys(reasons)),
     )
+
+
+def validate_expected_candle_schedule(
+    *,
+    observed_candle_times: Sequence[str],
+    expected_candle_times: Sequence[str],
+) -> dict[str, Any]:
+    """Compare observed candle starts with an externally verified session schedule.
+
+    This function does not create a calendar or infer holidays. The caller must
+    supply expected timestamps from a trusted exchange/session calendar.
+    """
+    def normalized(values: Sequence[str]) -> list[str] | None:
+        parsed = [_parse_aware_timestamp(value) for value in values]
+        if not parsed or any(value is None for value in parsed):
+            return None
+        utc_values = [value.astimezone(__import__("datetime").timezone.utc) for value in parsed]
+        if any(current <= previous for previous, current in zip(utc_values, utc_values[1:])):
+            return None
+        return [value.isoformat() for value in utc_values]
+
+    observed = normalized(observed_candle_times)
+    expected = normalized(expected_candle_times)
+    if observed is None or expected is None:
+        return {
+            "valid": False,
+            "verified": False,
+            "reason": "timestamps_missing_invalid_or_not_strictly_increasing",
+            "missing_candle_times": [],
+            "unexpected_candle_times": [],
+        }
+
+    observed_set, expected_set = set(observed), set(expected)
+    missing = [stamp for stamp in expected if stamp not in observed_set]
+    unexpected = [stamp for stamp in observed if stamp not in expected_set]
+    return {
+        "valid": not missing and not unexpected,
+        "verified": True,
+        "reason": None if not missing and not unexpected else "observed_schedule_does_not_match_expected",
+        "missing_candle_times": missing,
+        "unexpected_candle_times": unexpected,
+    }
