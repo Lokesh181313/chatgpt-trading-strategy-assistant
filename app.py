@@ -27,6 +27,7 @@ from streaming_service import LiveStreamService
 from instrument_master import InstrumentMaster
 from scanner_engine import ScannerInputError, analyze_stock, rank_stock_setups
 from historical_data import HistoricalDataError, normalize_historical_payload
+from data_quality import assess_historical_data_quality
 from scan_coordinator import ScanCoordinator
 from request_control import controller_from_environment
 from background_scan_worker import BackgroundScanWorker
@@ -440,10 +441,26 @@ def fetch_and_scan_technical_stocks(req: HistoricalScannerRequest):
                 ),
             )
             candles = normalize_historical_payload(item.provider, response.payload)
-            if len(candles) < 55:
+            quality = assess_historical_data_quality(
+                provider=item.provider,
+                candles=candles,
+                interval=req.interval,
+                source_time=response.market_timestamp,
+                received_at=response.received_at,
+                entitlement_verified=response.entitlement_verified,
+                timestamps_verified=False,
+                completed_candles=False,
+                gaps_valid=False,
+                start_time=req.start_time,
+                end_time=req.end_time,
+                minimum_candles=55,
+            )
+            if not quality.signal_eligible:
                 errors.append({
-                    "provider": item.provider, "symbol": item.symbol,
-                    "error": f"Only {len(candles)} candles returned; at least 55 are required."
+                    "provider": item.provider,
+                    "symbol": item.symbol,
+                    "error": "Historical data failed the signal-eligibility quality gate.",
+                    "data_quality": quality.to_dict(),
                 })
                 continue
             analysis = analyze_stock(
