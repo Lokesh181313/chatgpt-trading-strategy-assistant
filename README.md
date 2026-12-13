@@ -28,13 +28,14 @@ The endpoint converts the supplied timezone-aware timestamp to India time and cl
 
 ## Configuration
 
-Set `GROWW_ACCESS_TOKEN` for Groww. For FYERS OAuth, set `FYERS_CLIENT_ID`, `FYERS_APP_SECRET`, and the exact registered `FYERS_REDIRECT_URI` (your Render URL ending in `/fyers/auth/callback`). The backend encrypts the resulting access token in `FYERS_TOKEN_DB`; do not set or paste an access token manually.
+Set `GROWW_ACCESS_TOKEN` for Groww. For FYERS OAuth, set `FYERS_CLIENT_ID`, `FYERS_APP_SECRET`, and the exact registered `FYERS_REDIRECT_URI` (your Render URL ending in `/fyers/auth/callback`). The backend encrypts the resulting access token and stores it in Neon PostgreSQL when `DATABASE_URL` is configured; OAuth state is also persisted there. Without `DATABASE_URL`, local development uses SQLite at `FYERS_TOKEN_DB`. Do not set or paste an access token manually.
 For local development, create a private `.env` file in the project root:
 
 ```env
 GROWW_ACCESS_TOKEN=your_groww_access_token
 FYERS_CLIENT_ID=your_fyers_app_id
-FYERS_ACCESS_TOKEN=your_fyers_access_token
+# Optional for hosted deployment: Neon PostgreSQL connection URL (keep private)
+DATABASE_URL=postgresql://...
 SCAN_STATE_DB=./data/scan_state.sqlite3
 SCAN_ALERTS_DB=./data/scan_alerts.sqlite3
 NOTIFICATION_DB=./data/notifications.sqlite3
@@ -64,7 +65,7 @@ uvicorn app:app --reload
 ## Render deployment
 
 - Runtime: Docker (use the repository Dockerfile)
-- Environment variables: `GROWW_ACCESS_TOKEN`, `FYERS_CLIENT_ID`, `FYERS_APP_SECRET`, `FYERS_REDIRECT_URI`, `INSTRUMENT_MASTER_REFRESH_KEY` (set only the providers you use; use a long random refresh key)
+- Environment variables: `DATABASE_URL` (Neon PostgreSQL URL, private), `FYERS_CLIENT_ID`, `FYERS_APP_SECRET`, `FYERS_REDIRECT_URI`, `GROWW_ACCESS_TOKEN` (only if using Groww), `INSTRUMENT_MASTER_REFRESH_KEY` (private). When `DATABASE_URL` is set, encrypted FYERS tokens and single-use OAuth states use Neon; without it, FYERS auth falls back to local SQLite.
 - Health check path: `/health`
 
 ## API endpoints
@@ -221,4 +222,4 @@ The backend repository does not yet contain an Android Gradle project. See [docs
 
 ### FYERS daily OAuth login
 
-Configure `FYERS_CLIENT_ID`, `FYERS_APP_SECRET`, and `FYERS_REDIRECT_URI` as private Render variables. Register the exact same redirect URI in the FYERS API Dashboard; it must point to this backend at `/fyers/auth/callback`. Configure `FYERS_TOKEN_DB` on the Render persistent disk. Open `/fyers/auth/login` after 6:30 AM on each trading day, complete FYERS login and 2FA, and let the callback exchange the one-time authorization code. The access token is encrypted at rest using a key derived from the server-only app secret and is never returned by an API route. A successful callback only confirms token issuance; verify the provider status and a read-only quote request before relying on market data. Never automate or bypass the daily user login/2FA.
+Configure `FYERS_CLIENT_ID`, `FYERS_APP_SECRET`, and `FYERS_REDIRECT_URI` as private Render variables. Register the exact same redirect URI in the FYERS API Dashboard; it must point to this backend at `/fyers/auth/callback`. Set `DATABASE_URL` in Render to the Neon connection string (private environment variable). The service then stores the encrypted FYERS token and single-use OAuth state in the pre-provisioned `app_private` Neon tables. For local development without `DATABASE_URL`, SQLite uses `FYERS_TOKEN_DB`. Open `/fyers/auth/login` after 6:30 AM on each trading day, complete FYERS login and 2FA, and let the callback exchange the one-time authorization code. The access token is encrypted at rest using a key derived from the server-only app secret and is never returned by an API route. A successful callback only confirms token issuance; verify the provider status and a read-only quote request before relying on market data. Never automate or bypass the daily user login/2FA.
