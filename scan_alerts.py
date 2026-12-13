@@ -61,6 +61,20 @@ class ScanAlertStore:
             signal = str(result.get("signal", "")).upper()
             symbol = str(result.get("symbol", "")).strip().upper()
             score = result.get("score")
+            quality = result.get("data_quality")
+            if (
+                not isinstance(quality, dict)
+                or quality.get("quality_status") != "VERIFIED"
+                or quality.get("signal_eligible") is not True
+                or quality.get("entitlement_verified") is not True
+                or quality.get("timestamps_valid") is not True
+                or quality.get("completed_candles") is not True
+                or quality.get("gaps_valid") is not True
+                or quality.get("ohlcv_valid") is not True
+                or quality.get("range_valid") is not True
+            ):
+                skipped += 1
+                continue
             if signal not in {"BUY_WATCH", "SELL_WATCH"} or not symbol:
                 skipped += 1
                 continue
@@ -79,7 +93,10 @@ class ScanAlertStore:
                 continue
             seen.add(fingerprint)
             severity = "HIGH" if score >= 80 else "MEDIUM"
-            evidence = result.get("evidence", {})
+            evidence = {
+                "scanner_evidence": result.get("evidence", {}),
+                "data_quality": quality,
+            }
             rows.append((
                 fingerprint, created, provider.lower(), symbol, signal,
                 severity, score, as_of, "HISTORICAL",
@@ -89,6 +106,7 @@ class ScanAlertStore:
                 "fingerprint": fingerprint, "provider": provider.lower(),
                 "symbol": symbol, "signal": signal, "severity": severity,
                 "score": score, "as_of": as_of, "data_freshness": "HISTORICAL",
+                "data_quality": quality,
             })
         inserted = 0
         with self._lock, closing(self._connect()) as db:
