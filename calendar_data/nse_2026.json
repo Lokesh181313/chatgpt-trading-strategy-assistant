@@ -16,7 +16,9 @@
     "cash_additional_holiday": "NSE/CMTR/72260 dated 2026-01-12",
     "cash_additional_holiday_source": "https://nsearchives.nseindia.com/content/circulars/CMTR72260.pdf",
     "fo_additional_holiday": "NSE/FAOP/72262 dated 2026-01-12",
-    "fo_additional_holiday_source": "https://nsearchives.nseindia.com/content/circulars/FAOP72262.pdf"
+    "fo_additional_holiday_source": "https://nsearchives.nseindia.com/content/circulars/FAOP72262.pdf",
+    "regular_session_timings_source": "NSE FAQ for CM and FO CAS 2.0, updated 2026-11-06",
+    "regular_session_timings_url": "https://nsearchives.nseindia.com/web/mediaattachment/2026-11/FAQs_for_CM_and_FO_FOR_CAS_2.0_20261109152618.pdf"
   },
   "segments": {
     "NSE_CM": {
@@ -57,7 +59,23 @@
           ],
           "note": "NSE circular distinguishes CAS securities (continuous trading ends 15:15) and non-CAS securities (ends 15:30); do not merge these windows for one instrument."
         }
-      ]
+      ],
+      "regular_session_profiles": {
+        "NON_CAS_EQUITY": [
+          {
+            "open": "09:15:00",
+            "close": "15:30:00",
+            "timezone": "Asia/Kolkata"
+          }
+        ],
+        "CAS_EQUITY": [
+          {
+            "open": "09:15:00",
+            "close": "15:30:00",
+            "timezone": "Asia/Kolkata"
+          }
+        ]
+      }
     },
     "NSE_FO": {
       "full_day_holidays": [
@@ -89,7 +107,30 @@
             }
           ]
         }
-      ]
+      ],
+      "regular_session_profiles": {
+        "STOCK_DERIVATIVES": [
+          {
+            "open": "09:15:00",
+            "close": "15:45:00",
+            "timezone": "Asia/Kolkata"
+          }
+        ],
+        "INDEX_DERIVATIVES_NON_EXPIRY": [
+          {
+            "open": "09:15:00",
+            "close": "15:45:00",
+            "timezone": "Asia/Kolkata"
+          }
+        ],
+        "INDEX_DERIVATIVES_EXPIRY": [
+          {
+            "open": "09:15:00",
+            "close": "15:30:00",
+            "timezone": "Asia/Kolkata"
+          }
+        ]
+      }
     }
   },
   "limitations": [
@@ -97,6 +138,7 @@
     "Weekend and ad-hoc closure rules are not inferred here.",
     "BSE and other exchanges/segments require their own independently sourced calendars.",
     "Session phases other than explicitly listed continuous_trading are excluded.",
-    "NSE CM Muhurat session has separate CAS and non-CAS closing times; instrument classification is required before schedule generation."
+    "NSE CM Muhurat session has separate CAS and non-CAS closing times; instrument classification is required before schedule generation.",
+    "Normal NSE F&O close is not one universal time: stock derivatives and index derivatives generally close 15:45; expiring index derivatives cease at 15:30. Product class and expiry-day status must be explicitly verified before generating expected candles."
   ]
 }
