@@ -56,6 +56,10 @@ class PostgresScanCoordinator:
         with self._connect() as db:
             for statement in statements:
                 db.execute(statement)
+            db.execute("""
+                DELETE FROM app_private.scan_history WHERE id NOT IN
+                (SELECT id FROM app_private.scan_history ORDER BY id DESC LIMIT %s)
+            """, (self.history_limit,))
 
     @staticmethod
     def key(provider: str, exchange: str, instrument_type: str, query: str | None) -> str:
