@@ -1,13 +1,13 @@
 """Secure FYERS OAuth code exchange and encrypted access-token storage.
 
-The authorization state is single-use and time-limited. Access tokens are encrypted
-at rest and are never returned by the status endpoint.
+OAuth state is single-use and time-limited. Access tokens are encrypted at rest
+and are never returned by the status endpoint. DATABASE_URL selects Neon/Postgres;
+without it, local development falls back to SQLite.
 """
 from __future__ import annotations
 
 import base64
 import hashlib
-import json
 import os
 import secrets
 import sqlite3
@@ -15,9 +15,7 @@ import time
 from urllib.parse import urlencode
 
 import requests
-
 from cryptography.fernet import Fernet, InvalidToken
-
 
 AUTH_URL = "https://api-t1.fyers.in/api/v3/generate-authcode"
 TOKEN_URL = "https://api-t1.fyers.in/api/v3/validate-authcode"
@@ -25,6 +23,10 @@ TOKEN_URL = "https://api-t1.fyers.in/api/v3/validate-authcode"
 
 class FyersAuthError(RuntimeError):
     pass
+
+
+def _using_postgres():
+    return bool(os.getenv("DATABASE_URL", "").strip())
 
 
 def _db_path():
@@ -41,6 +43,34 @@ def _fernet():
 
 
 def _connect():
+    if _using_postgres():
+        try:
+            import psycopg
+        except ImportError as exc:
+            raise FyersAuthError(
+                "PostgreSQL driver is missing. Install the psycopg[binary] dependency."
+            ) from exc
+        try:
+            conn = psycopg.connect(
+                os.environ["DATABASE_URL"].strip(),
+                connect_timeout=10,
+                sslmode="require",
+            )
+            # The encrypted-token table is provisioned separately on Neon.
+            # OAuth state is stored here too so callbacks survive Render restarts.
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS app_private.fyers_oauth_states (
+                    state TEXT PRIMARY KEY,
+                    created_at BIGINT NOT NULL
+                )
+            """)
+            conn.commit()
+            return conn
+        except Exception as exc:
+            raise FyersAuthError(
+                f"Could not connect to persistent PostgreSQL token storage ({type(exc).__name__})."
+            ) from None
+
     path = _db_path()
     parent = os.path.dirname(path)
     if parent:
@@ -66,6 +96,7 @@ def configuration_status():
         "app_secret_configured": bool(os.getenv("FYERS_APP_SECRET")),
         "redirect_uri_configured": bool(os.getenv("FYERS_REDIRECT_URI")),
         "token_encryption_key_configured": bool(os.getenv("FYERS_APP_SECRET")),
+        "persistent_database_configured": _using_postgres(),
         "stored_access_token": _has_stored_token(),
         "token_value_exposed": False,
     }
@@ -74,12 +105,24 @@ def configuration_status():
 def _has_stored_token():
     try:
         with _connect() as conn:
-            row = conn.execute("SELECT encrypted_token FROM fyers_tokens WHERE id=1").fetchone()
+            if _using_postgres():
+                row = conn.execute(
+                    "SELECT encrypted_token FROM app_private.broker_oauth_tokens WHERE provider=%s",
+                    ("fyers",),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT encrypted_token FROM fyers_tokens WHERE id=1"
+                ).fetchone()
         if not row:
             return False
-        _fernet().decrypt(row[0])
+        encrypted = row[0]
+        if isinstance(encrypted, str):
+            encrypted = encrypted.encode("ascii")
+        _fernet().decrypt(encrypted)
         return True
-    except (sqlite3.Error, FyersAuthError, InvalidToken, OSError):
+    except Exception:
+        # Status must never leak database, token, or decryption details.
         return False
 
 
@@ -87,10 +130,22 @@ def get_access_token():
     """Return decrypted token to backend code only; never expose through an API."""
     try:
         with _connect() as conn:
-            row = conn.execute("SELECT encrypted_token FROM fyers_tokens WHERE id=1").fetchone()
+            if _using_postgres():
+                row = conn.execute(
+                    "SELECT encrypted_token FROM app_private.broker_oauth_tokens WHERE provider=%s",
+                    ("fyers",),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT encrypted_token FROM fyers_tokens WHERE id=1"
+                ).fetchone()
         if row:
-            return _fernet().decrypt(row[0]).decode("utf-8")
-    except (sqlite3.Error, FyersAuthError, InvalidToken, OSError):
+            encrypted = row[0]
+            if isinstance(encrypted, str):
+                encrypted = encrypted.encode("ascii")
+            return _fernet().decrypt(encrypted).decode("utf-8")
+    except Exception:
+        # Keep the legacy environment fallback for an explicit migration path.
         pass
     return os.getenv("FYERS_ACCESS_TOKEN")
 
@@ -103,8 +158,21 @@ def create_login_url():
     state = secrets.token_urlsafe(32)
     now = int(time.time())
     with _connect() as conn:
-        conn.execute("DELETE FROM fyers_oauth_states WHERE created_at < ?", (now - 600,))
-        conn.execute("INSERT INTO fyers_oauth_states(state, created_at) VALUES (?, ?)", (state, now))
+        if _using_postgres():
+            conn.execute(
+                "DELETE FROM app_private.fyers_oauth_states WHERE created_at < %s",
+                (now - 600,),
+            )
+            conn.execute(
+                "INSERT INTO app_private.fyers_oauth_states(state, created_at) VALUES (%s, %s)",
+                (state, now),
+            )
+        else:
+            conn.execute("DELETE FROM fyers_oauth_states WHERE created_at < ?", (now - 600,))
+            conn.execute(
+                "INSERT INTO fyers_oauth_states(state, created_at) VALUES (?, ?)",
+                (state, now),
+            )
         conn.commit()
     params = {
         "client_id": app_id,
@@ -120,11 +188,26 @@ def _consume_state(state):
         return False
     now = int(time.time())
     with _connect() as conn:
-        row = conn.execute(
-            "SELECT created_at FROM fyers_oauth_states WHERE state=?", (state,)
-        ).fetchone()
-        conn.execute("DELETE FROM fyers_oauth_states WHERE state=?", (state,))
-        conn.execute("DELETE FROM fyers_oauth_states WHERE created_at < ?", (now - 600,))
+        if _using_postgres():
+            row = conn.execute(
+                "SELECT created_at FROM app_private.fyers_oauth_states WHERE state=%s",
+                (state,),
+            ).fetchone()
+            conn.execute(
+                "DELETE FROM app_private.fyers_oauth_states WHERE state=%s", (state,)
+            )
+            conn.execute(
+                "DELETE FROM app_private.fyers_oauth_states WHERE created_at < %s",
+                (now - 600,),
+            )
+        else:
+            row = conn.execute(
+                "SELECT created_at FROM fyers_oauth_states WHERE state=?", (state,)
+            ).fetchone()
+            conn.execute("DELETE FROM fyers_oauth_states WHERE state=?", (state,))
+            conn.execute(
+                "DELETE FROM fyers_oauth_states WHERE created_at < ?", (now - 600,)
+            )
         conn.commit()
     return bool(row and now - row[0] <= 600)
 
@@ -174,8 +257,6 @@ def exchange_auth_code(auth_code, state):
         "appIdHash": app_id_hash,
         "code": auth_code,
     }
-    # FYERS' edge protection may reject urllib's default Python-urllib User-Agent.
-    # Use requests (also used by the official FYERS Python SDK) and a normal UA.
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json",
@@ -201,26 +282,38 @@ def exchange_auth_code(auth_code, state):
 
     if not response.ok:
         diagnostic = _provider_error_message(payload, auth_code)
-        # Do not include raw HTML or request/response headers; they may contain sensitive data.
         raise FyersAuthError(
             f"FYERS token endpoint returned HTTP {response.status_code}: {diagnostic}"
         )
-
     if not isinstance(payload, dict):
         raise FyersAuthError("FYERS token endpoint returned an invalid JSON response.")
 
-    token = payload.get("access_token") if isinstance(payload, dict) else None
+    token = payload.get("access_token")
     if not token or payload.get("s") != "ok":
         diagnostic = _provider_error_message(payload, auth_code)
         raise FyersAuthError(f"FYERS did not issue an access token: {diagnostic}")
 
     encrypted = cipher.encrypt(token.encode("utf-8"))
     with _connect() as conn:
-        conn.execute(
-            "INSERT INTO fyers_tokens(id, encrypted_token, updated_at) VALUES (1, ?, ?) "
-            "ON CONFLICT(id) DO UPDATE SET encrypted_token=excluded.encrypted_token, "
-            "updated_at=excluded.updated_at",
-            (encrypted, int(time.time())),
-        )
+        if _using_postgres():
+            conn.execute(
+                """
+                INSERT INTO app_private.broker_oauth_tokens
+                    (provider, encrypted_token, encryption_version, updated_at)
+                VALUES (%s, %s, 1, NOW())
+                ON CONFLICT (provider) DO UPDATE SET
+                    encrypted_token=EXCLUDED.encrypted_token,
+                    encryption_version=EXCLUDED.encryption_version,
+                    updated_at=NOW()
+                """,
+                ("fyers", encrypted.decode("ascii")),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO fyers_tokens(id, encrypted_token, updated_at) VALUES (1, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET encrypted_token=excluded.encrypted_token, "
+                "updated_at=excluded.updated_at",
+                (encrypted, int(time.time())),
+            )
         conn.commit()
     return {"connected": True, "token_stored": True, "token_value_exposed": False}
