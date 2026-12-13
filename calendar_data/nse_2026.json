@@ -11,11 +11,13 @@
     "cash_muhurat_circular": "NSE/CMTR/76941 dated 2026-10-19",
     "cash_muhurat_source": "https://archives.nseindia.com/content/circulars/CMTR76941.pdf",
     "fo_muhurat_circular": "NSE/FAOP/76940 dated 2026-10-19",
-    "fo_muhurat_source": "https://archives.nseindia.com/content/circulars/FAOP76940.pdf"
+    "fo_muhurat_source": "https://archives.nseindia.com/content/circulars/FAOP76940.pdf",
+    "january_15_additional_holiday": "NSE/FAOP/72262 dated 2026-01-12 (Municipal Corporation Election - Maharashtra); NSE official calendar page also lists 15-Jan-2026 for Equities."
   },
   "segments": {
     "NSE_CM": {
       "full_day_holidays": [
+        "2026-01-15",
         "2026-01-26",
         "2026-03-03",
         "2026-03-26",
@@ -48,6 +50,7 @@
     },
     "NSE_FO": {
       "full_day_holidays": [
+        "2026-01-15",
         "2026-01-26",
         "2026-03-03",
         "2026-03-26",
