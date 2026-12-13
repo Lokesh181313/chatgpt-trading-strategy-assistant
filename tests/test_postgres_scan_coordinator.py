@@ -82,5 +82,51 @@ class PostgresScanCoordinatorTests(unittest.TestCase):
         self.assertEqual(restarted.history(10)[0]["symbol"], "F")
 
 
+    def test_cursor_rebases_after_universe_shrinks_and_rejects_stale_commit(self):
+        key = "fyers|NSE|EQUITY|rebase"
+        first = self.coordinator.reserve_page(key, 12, 5)
+        self.assertTrue(self.coordinator.commit_page(
+            key, first["offset"], first["next_offset"],
+            expected_cursor=first["expected_cursor"],
+        ))
+        second = self.coordinator.reserve_page(key, 12, 5)
+        stale = self.coordinator.reserve_page(key, 12, 5)
+        self.assertTrue(self.coordinator.commit_page(
+            key, second["offset"], second["next_offset"],
+            expected_cursor=second["expected_cursor"],
+        ))
+        self.assertFalse(self.coordinator.commit_page(
+            key, stale["offset"], stale["next_offset"],
+            expected_cursor=stale["expected_cursor"],
+        ))
+        rebased = self.coordinator.reserve_page(key, 8, 3)
+        self.assertEqual((rebased["offset"], rebased["expected_cursor"]), (2, 10))
+        self.assertTrue(self.coordinator.commit_page(
+            key, rebased["offset"], rebased["next_offset"],
+            expected_cursor=rebased["expected_cursor"],
+        ))
+        self.assertEqual(self.coordinator.reserve_page(key, 8, 3)["offset"], 5)
+
+    def test_retry_reschedule_increments_attempts_and_duplicate_enqueue_preserves_delay(self):
+        key = "fyers|NSE|EQUITY|retry-parity"
+        error = {"symbol": "NSE:CCC-EQ", "retryable": True, "error": "timeout"}
+        self.coordinator.enqueue_retries(key, [error], retry_delay_seconds=300)
+        self.coordinator.enqueue_retries(key, [error], retry_delay_seconds=0)
+        self.assertEqual(self.coordinator.due_retries(key), [])
+        with self.coordinator._connect() as db:
+            db.execute(
+                "UPDATE app_private.scan_retry_queue SET next_retry_at=%s WHERE scan_key=%s",
+                (datetime(2000, 1, 1, tzinfo=timezone.utc), key),
+            )
+        claimed = self.coordinator.claim_due_retries(key)
+        self.assertEqual(len(claimed), 1)
+        self.assertTrue(self.coordinator.finish_retry(
+            claimed[0]["id"], success=False, retry_delay_seconds=0
+        ))
+        again = self.coordinator.claim_due_retries(key)
+        self.assertEqual(len(again), 1)
+        self.assertEqual(again[0]["attempts"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
