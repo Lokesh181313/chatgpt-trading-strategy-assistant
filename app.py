@@ -187,6 +187,7 @@ class UniverseScannerRequest(BaseModel):
     exchange: Literal["NSE", "BSE"] = "NSE"
     instrument_type: Literal["EQUITY", "FUTURE", "OPTION", "INDEX"] = "EQUITY"
     query: str | None = Field(default=None, max_length=80)
+    exact_symbol: str | None = Field(default=None, min_length=1, max_length=160)
     offset: int = Field(default=0, ge=0)
     max_symbols: int = Field(default=20, ge=1, le=50)
     start_time: str
@@ -514,11 +515,29 @@ def fetch_and_scan_technical_stocks(req: HistoricalScannerRequest):
 def scan_instrument_universe(req: UniverseScannerRequest):
     """Select a paginated broker-native universe and scan a bounded batch."""
     try:
-        universe = instrument_master.list_instruments(
-            provider=req.provider, exchange=req.exchange,
-            instrument_type=req.instrument_type, query=req.query,
-            limit=req.max_symbols, offset=req.offset,
-        )
+        if req.exact_symbol:
+            # Instrument-master text search is substring-based. Filter again
+            # by exact symbol before any market-data request is made.
+            candidates = instrument_master.list_instruments(
+                provider=req.provider, exchange=req.exchange,
+                instrument_type=req.instrument_type, query=req.exact_symbol,
+                limit=5000, offset=0,
+            )
+            exact_matches = [
+                item for item in candidates["results"]
+                if item.get("symbol", "").upper() == req.exact_symbol.strip().upper()
+            ]
+            universe = {
+                **candidates, "total": len(exact_matches),
+                "offset": 0, "limit": len(exact_matches),
+                "has_more": False, "results": exact_matches,
+            }
+        else:
+            universe = instrument_master.list_instruments(
+                provider=req.provider, exchange=req.exchange,
+                instrument_type=req.instrument_type, query=req.query,
+                limit=req.max_symbols, offset=req.offset,
+            )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
