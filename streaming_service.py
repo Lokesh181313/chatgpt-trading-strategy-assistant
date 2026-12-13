@@ -75,6 +75,15 @@ class LiveStreamService:
         adapter.start(symbols, mode=mode)
         self._adapters["fyers"] = adapter
 
+    def stop_fyers(self):
+        adapter = self._adapters.get("fyers")
+        if adapter is None:
+            self._statuses["fyers"] = {"status": "STOPPED", "message": "No FYERS stream is running."}
+            return self._statuses["fyers"]
+        adapter.stop()
+        self._adapters.pop("fyers", None)
+        return self._statuses["fyers"]
+
     def start_groww(self, instruments, feed_type="ltp"):
         if "groww" in self._adapters:
             raise RuntimeError("Groww stream has already been started in this process.")
