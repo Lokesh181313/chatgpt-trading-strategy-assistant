@@ -279,15 +279,15 @@ class ScanCoordinator:
         with self._lock, self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT attempts FROM scan_retry_queue WHERE id=?", (retry_id,)
+                "SELECT attempts,status FROM scan_retry_queue WHERE id=?", (retry_id,)
             ).fetchone()
-            if row is None:
+            if row is None or row["status"] != "CLAIMED":
                 db.rollback()
                 return False
             db.execute("""
                 UPDATE scan_retry_queue
                 SET attempts=?,status=?,next_retry_at=?,updated_at=?,lease_until=NULL
-                WHERE id=?
+                WHERE id=? AND status='CLAIMED'
             """, (
                 row["attempts"] + (0 if success or terminal else 1),
                 status, next_retry, now, retry_id,
