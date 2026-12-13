@@ -809,7 +809,7 @@ def scanner_retry_queue_status():
     return {
         "status": "ok",
         "read_only": True,
-        "storage": "sqlite_shared_file",
+        "storage": scan_coordinator.status()["persistence"],
         "queue": scan_coordinator.retry_queue_status(),
         "note": "Expired claims can be reclaimed on a later rotating scan. SQLite durability depends on the host's persistent-storage configuration.",
     }
