@@ -176,7 +176,7 @@ class PostgresScanCoordinator:
                   WHERE scan_key=%s AND (
                     (status='PENDING' AND next_retry_at<=%s) OR
                     (status='CLAIMED' AND lease_until IS NOT NULL AND lease_until<=%s))
-                  ORDER BY next_retry_at,id FOR UPDATE SKIP LOCKED LIMIT %s
+                  ORDER BY next_retry_at,id LIMIT %s FOR UPDATE SKIP LOCKED
                 )
                 UPDATE app_private.scan_retry_queue q
                 SET status='CLAIMED',lease_until=%s,updated_at=%s
