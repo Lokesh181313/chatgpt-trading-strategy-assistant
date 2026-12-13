@@ -1,6 +1,8 @@
 # Project Changelog
 
 ## 2026-12-13
+- Reworked FYERS instrument-master ingestion to incrementally parse the streamed JSON response and transactionally store normalized instruments in SQLite; eliminated whole-file JSON loading and in-memory FYERS catalogue retention.
+- Added tests for incremental parsing across small read chunks and SQLite catalogue recovery after object restart. CI run #478 passed; Render deployment commit `bde29109b0ab2868ff82faff00b3559ecd0628bf` is LIVE. Runtime large-master refresh remains unverified; do not retry NSE_FO until status is checked and a controlled refresh is validated.
 - Added PROJECT_MASTER_PLAN.md: product vision, binding requirements, research lookbacks, news-to-market workflow, analysis modules, recommendation contract, validation gates and milestones.
 - Added PROJECT_STATUS.md: milestone tracking and session handoff.
 - Added REPOSITORY_AUDIT.md: first evidence-based repository capability audit.
