@@ -136,6 +136,10 @@ class MainActivity : Activity() {
             setOnClickListener { loadLiveMarketDashboard() }
         })
         root.addView(Button(this).apply {
+            text = "Futures & options chain"
+            setOnClickListener { loadFyersOptionChain() }
+        })
+        root.addView(Button(this).apply {
             text = "Market scanner history"
             setOnClickListener { loadBackendSection("/scanner/history?limit=50", "Scanner history") }
         })
@@ -241,6 +245,78 @@ class MainActivity : Activity() {
             output.toString()
         } catch (_: Exception) {
             "Could not read FYERS quote response. Please retry."
+        }
+    }
+
+    private fun loadFyersOptionChain() {
+        status.text = "Loading FYERS NIFTY option chain…"
+        thread {
+            val result = try {
+                val connection = (URL("$backendBase/market-data/fyers/option-chain").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 25000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                val body = JSONObject()
+                    .put("symbol", "NSE:NIFTY50-INDEX")
+                    .put("strikecount", 5)
+                    .put("greeks", true)
+                    .toString()
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() } ?: ""
+                if (code in 200..299) Pair(true, response) else Pair(false, "HTTP $code")
+            } catch (_: Exception) {
+                Pair(false, "Could not reach FYERS option-chain API.")
+            }
+            runOnUiThread {
+                status.text = if (result.first) formatFyersOptionChain(result.second)
+                    else "Futures & options chain unavailable: ${result.second}"
+            }
+        }
+    }
+
+    private fun formatFyersOptionChain(body: String): String {
+        return try {
+            val envelope = JSONObject(body)
+            val data = envelope.optJSONObject("payload")?.optJSONObject("data")
+            val chain = data?.optJSONArray("optionsChain")
+            val expiries = data?.optJSONArray("expiryData")
+            val out = StringBuilder()
+            out.append("NIFTY OPTIONS CHAIN\\n")
+            out.append("Snapshot received: ${envelope.optString("received_at", "N/A")}\\n")
+            out.append("Freshness: ${envelope.optString("freshness", "UNKNOWN")}\\n")
+            out.append("Call OI: ${data?.opt("callOi") ?: "N/A"} | Put OI: ${data?.opt("putOi") ?: "N/A"}\\n")
+            if (expiries != null && expiries.length() > 0) {
+                out.append("Available expiries: ")
+                for (i in 0 until expiries.length()) {
+                    val expiry = expiries.optJSONObject(i) ?: continue
+                    if (i > 0) out.append(", ")
+                    out.append("${expiry.optString("date")} [${expiry.optString("expiry")}]")
+                }
+                out.append("\\n")
+            }
+            out.append("Strike | Type | LTP | OI | OI change | IV | Delta | Theta\\n")
+            if (chain == null || chain.length() == 0) {
+                out.append("No option contracts returned. Check FYERS F&O data permissions.")
+            } else {
+                for (i in 0 until chain.length()) {
+                    val item = chain.optJSONObject(i) ?: continue
+                    if (item.optInt("strike_price", -1) < 0) continue
+                    val greeks = item.optJSONObject("greeks")
+                    out.append("${item.opt("strike_price")} | ${item.optString("option_type")} | ")
+                    out.append("${item.opt("ltp") ?: "N/A"} | ${item.opt("oi") ?: "N/A"} | ")
+                    out.append("${item.opt("oich") ?: "N/A"} | ${greeks?.opt("iv") ?: "N/A"} | ")
+                    out.append("${greeks?.opt("delta") ?: "N/A"} | ${greeks?.opt("theta") ?: "N/A"}\\n")
+                }
+            }
+            out.append("\\nRead-only snapshot. No orders are placed.")
+            out.toString()
+        } catch (_: Exception) {
+            "Could not read FYERS option-chain response. Please retry."
         }
     }
 
