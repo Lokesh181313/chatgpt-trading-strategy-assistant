@@ -9,6 +9,7 @@ from pathlib import Path
 from threading import RLock
 
 from notification_delivery import SEVERITY_RANK
+from scan_alerts import has_verified_alert_quality
 
 
 class PrivateNotificationStore:
@@ -97,6 +98,7 @@ class PrivateNotificationStore:
     def enqueue_alerts(self, alerts: list[dict]) -> dict:
         now = datetime.now(timezone.utc).isoformat()
         inserted = 0
+        quality_suppressed = sum(1 for alert in alerts if not has_verified_alert_quality(alert))
         with self._lock, closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             users = db.execute(
@@ -108,6 +110,8 @@ class PrivateNotificationStore:
                     continue
                 threshold = SEVERITY_RANK[user["min_severity"]]
                 for alert in alerts:
+                    if not has_verified_alert_quality(alert):
+                        continue
                     symbol = str(alert.get("symbol", "")).upper()
                     fingerprint = alert.get("fingerprint")
                     severity = SEVERITY_RANK.get(str(alert.get("severity", "")).upper(), 0)
@@ -119,7 +123,8 @@ class PrivateNotificationStore:
                         ) VALUES(?,?,'QUEUED',?,?)
                     """, (user["user_id"], fingerprint, now, now)).rowcount
             db.commit()
-        return {"queued": inserted, "note": "Private per-user delivery queued; no notification sent yet."}
+        return {"queued": inserted, "quality_suppressed": quality_suppressed,
+                "note": "Private per-user delivery queued; no notification sent yet."}
 
     def due(self, limit=100):
         if not 1 <= limit <= 500:
