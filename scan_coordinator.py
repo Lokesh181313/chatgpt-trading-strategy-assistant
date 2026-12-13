@@ -200,8 +200,6 @@ class ScanCoordinator:
                     ON CONFLICT(scan_key,symbol) DO UPDATE SET
                         error_category=excluded.error_category,
                         error_message=excluded.error_message,
-                        status='PENDING',
-                        next_retry_at=excluded.next_retry_at,
                         updated_at=excluded.updated_at
                 """, row)
             db.commit()
