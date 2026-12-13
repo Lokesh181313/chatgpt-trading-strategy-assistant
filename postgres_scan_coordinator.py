@@ -1,7 +1,8 @@
-"""PostgreSQL-backed scan state; schema is isolated under app_private."""
+"""PostgreSQL-backed scan state; schema is isolated under """
 from __future__ import annotations
 
 import os
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -14,7 +15,11 @@ class PostgresScanCoordinator:
 
     schema = "app_private"
 
-    def __init__(self, history_limit: int = 1000, database_url: str | None = None):
+    def __init__(self, history_limit: int = 1000, database_url: str | None = None,
+                 schema: str = "app_private"):
+        if not re.fullmatch(r"[a-z_][a-z0-9_]*", schema):
+            raise ValueError("schema must be a simple lowercase PostgreSQL identifier")
+        self.schema = schema
         if history_limit < 1:
             raise ValueError("history_limit must be positive")
         self.history_limit = history_limit
@@ -24,12 +29,14 @@ class PostgresScanCoordinator:
         self._ensure_schema()
 
     def _connect(self):
-        return psycopg.connect(self.database_url, row_factory=dict_row, connect_timeout=10)
+        db = psycopg.connect(self.database_url, row_factory=dict_row, connect_timeout=10)
+        db.execute(f'SET search_path TO "{self.schema}"')
+        return db
 
     def _ensure_schema(self):
         # Safe, additive bootstrap. The same DDL is versioned in migrations/.
         statements = [
-            "CREATE SCHEMA IF NOT EXISTS app_private",
+            
             """CREATE TABLE IF NOT EXISTS app_private.scan_cursors (
                 scan_key TEXT PRIMARY KEY,
                 next_offset BIGINT NOT NULL DEFAULT 0 CHECK (next_offset >= 0),
@@ -54,6 +61,7 @@ class PostgresScanCoordinator:
             "CREATE INDEX IF NOT EXISTS idx_scan_retry_due ON app_private.scan_retry_queue(status,next_retry_at,id)",
         ]
         with self._connect() as db:
+            db.execute(f'CREATE SCHEMA IF NOT EXISTS "{self.schema}"')
             for statement in statements:
                 db.execute(statement)
             db.execute("""
