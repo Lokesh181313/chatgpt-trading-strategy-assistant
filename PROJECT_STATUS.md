@@ -44,7 +44,7 @@ Feature status and milestone acceptance criteria are maintained in [`docs/FEATUR
 
 ## Next task
 
-**M1.1 — Verify FYERS entitlements and instrument-master coverage without starting a live stream.**
+**M1.1 — Verify runtime instrument-master status, then cautiously refresh one FYERS master at a time.**
 
 The code review confirms that `instrument_master.py` downloads seven FYERS source masters (NSE_CM, NSE_FO, NSE_CD, NSE_COM, BSE_CM, BSE_FO and MCX_COM), normalizes and caches them, and exposes `/instruments/status`, `/instruments/search` and protected `/instruments/refresh`. However, runtime counts, freshness and entitlement permissions have not yet been captured. Do not infer complete coverage from the existence of these adapters.
 
