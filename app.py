@@ -29,6 +29,7 @@ from scanner_engine import ScannerInputError, analyze_stock, rank_stock_setups
 from historical_data import HistoricalDataError, normalize_historical_payload
 from data_quality import assess_historical_data_quality
 from scan_coordinator import ScanCoordinator
+from postgres_scan_coordinator import PostgresScanCoordinator
 from request_control import controller_from_environment
 from background_scan_worker import BackgroundScanWorker
 from scan_alerts import ScanAlertStore
@@ -43,7 +44,16 @@ load_dotenv()
 instrument_master = InstrumentMaster()
 live_stream_service = LiveStreamService()
 live_market_store = live_stream_service.store
-scan_coordinator = ScanCoordinator(history_limit=1000)
+def build_scan_coordinator():
+    backend = os.getenv('SCAN_STATE_BACKEND', 'sqlite').strip().lower()
+    if backend == 'postgres':
+        return PostgresScanCoordinator(history_limit=1000)
+    if backend != 'sqlite':
+        raise RuntimeError('SCAN_STATE_BACKEND must be sqlite or postgres')
+    return ScanCoordinator(history_limit=1000)
+
+
+scan_coordinator = build_scan_coordinator()
 scan_alert_store = ScanAlertStore(os.getenv('SCAN_ALERTS_DB', './data/scan_alerts.sqlite3'))
 notification_delivery_store = NotificationDeliveryStore(os.getenv('NOTIFICATION_DB', './data/notifications.sqlite3'))
 device_token_registry = DeviceTokenRegistry(os.getenv('DEVICE_TOKENS_DB', './data/device_tokens.sqlite3'))
