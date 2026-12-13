@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "exchange": "NSE",
+  "calendar_year": 2026,
+  "timezone": "Asia/Kolkata",
+  "provenance": {
+    "cash_holiday_circular": "NSE/CMTR/71775 dated 2025-12-12",
+    "cash_holiday_source": "https://nsearchives.nseindia.com/content/circulars/CMTR71775.pdf",
+    "fo_holiday_circular": "NSE/FAOP/71777 dated 2025-12-12",
+    "fo_holiday_source": "https://nsearchives.nseindia.com/content/circulars/FAOP71777.pdf",
+    "cash_muhurat_circular": "NSE/CMTR/76941 dated 2026-10-19",
+    "cash_muhurat_source": "https://archives.nseindia.com/content/circulars/CMTR76941.pdf",
+    "fo_muhurat_circular": "NSE/FAOP/76940 dated 2026-10-19",
+    "fo_muhurat_source": "https://archives.nseindia.com/content/circulars/FAOP76940.pdf"
+  },
+  "segments": {
+    "NSE_CM": {
+      "full_day_holidays": [
+        "2026-01-26",
+        "2026-03-03",
+        "2026-03-26",
+        "2026-03-31",
+        "2026-04-03",
+        "2026-04-14",
+        "2026-05-01",
+        "2026-05-28",
+        "2026-06-26",
+        "2026-09-14",
+        "2026-10-02",
+        "2026-10-20",
+        "2026-11-10",
+        "2026-11-24",
+        "2026-12-25"
+      ],
+      "special_sessions": [
+        {
+          "date": "2026-11-08",
+          "sessions": [
+            {
+              "open": "2026-11-08T14:20:00+05:30",
+              "close": "2026-11-08T15:30:00+05:30",
+              "type": "continuous_trading"
+            }
+          ],
+          "note": "Pre-open and closing-auction phases are not represented as continuous candle windows."
+        }
+      ]
+    },
+    "NSE_FO": {
+      "full_day_holidays": [
+        "2026-01-26",
+        "2026-03-03",
+        "2026-03-26",
+        "2026-03-31",
+        "2026-04-03",
+        "2026-04-14",
+        "2026-05-01",
+        "2026-05-28",
+        "2026-06-26",
+        "2026-09-14",
+        "2026-10-02",
+        "2026-10-20",
+        "2026-11-10",
+        "2026-11-24",
+        "2026-12-25"
+      ],
+      "special_sessions": [
+        {
+          "date": "2026-11-08",
+          "sessions": [
+            {
+              "open": "2026-11-08T14:20:00+05:30",
+              "close": "2026-11-08T15:40:00+05:30",
+              "type": "continuous_trading"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "limitations": [
+    "This is a versioned 2026 NSE fixture, not a live-updating calendar.",
+    "Weekend and ad-hoc closure rules are not inferred here.",
+    "BSE and other exchanges/segments require their own independently sourced calendars.",
+    "Session phases other than explicitly listed continuous_trading are excluded."
+  ]
+}
