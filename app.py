@@ -475,6 +475,7 @@ def fetch_and_scan_technical_stocks(req: HistoricalScannerRequest):
             analysis["data_received_at"] = response.received_at
             analysis["market_data_freshness"] = "HISTORICAL"
             analysis["entitlement_verified"] = response.entitlement_verified
+            analysis["data_quality"] = quality.to_dict()
             results.append(analysis)
         except (GrowwAPIError, FyersAPIError) as exc:
             errors.append({
@@ -572,6 +573,7 @@ def scan_instrument_universe(req: UniverseScannerRequest):
                 "data_received_at": response.received_at,
                 "market_data_freshness": "HISTORICAL",
                 "entitlement_verified": response.entitlement_verified,
+                "data_quality": quality.to_dict(),
             })
             results.append(analysis)
         except (GrowwAPIError, FyersAPIError, HistoricalDataError, ScannerInputError, ValueError) as exc:
