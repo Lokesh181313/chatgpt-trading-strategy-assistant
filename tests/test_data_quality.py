@@ -1,8 +1,10 @@
+import json
 import unittest
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 from data_quality import assess_historical_data_quality, validate_expected_candle_schedule
-from exchange_sessions import build_expected_candle_times
+from exchange_sessions import build_expected_candle_times, resolve_calendar_date
 
 
 class HistoricalDataQualityTests(unittest.TestCase):
@@ -95,6 +97,16 @@ class HistoricalDataQualityTests(unittest.TestCase):
         self.assertFalse(result.signal_eligible)
         self.assertIn("source_time_unverified", result.rejection_reasons)
         self.assertIn("requested_range_unverified", result.rejection_reasons)
+
+    def test_versioned_nse_calendar_resolves_holiday_special_and_unknown_dates(self):
+        calendar_path = Path(__file__).resolve().parents[1] / "calendar_data" / "nse_2026.json"
+        calendar = json.loads(calendar_path.read_text(encoding="utf-8"))
+        holiday = resolve_calendar_date(calendar=calendar, segment="NSE_CM", session_date="2026-12-25")
+        special = resolve_calendar_date(calendar=calendar, segment="NSE_FO", session_date="2026-11-08")
+        unknown = resolve_calendar_date(calendar=calendar, segment="NSE_CM", session_date="2027-01-01")
+        self.assertEqual(holiday["status"], "CLOSED")
+        self.assertEqual(special["status"], "SPECIAL_SESSION")
+        self.assertEqual(unknown["status"], "UNKNOWN")
 
     def test_build_expected_candle_starts_for_explicit_session_window(self):
         times = build_expected_candle_times(
