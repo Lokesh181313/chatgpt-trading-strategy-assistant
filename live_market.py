@@ -90,6 +90,12 @@ class LiveMarketStore:
         self._baselines: dict[str, float] = {}
         self._thresholds: dict[str, float] = {}
         self._alerts: list[dict] = []
+        self._provider_connections: dict[str, bool] = {}
+
+    def set_provider_connection(self, provider: str, connected: bool):
+        """Track transport connection separately from receipt of market ticks."""
+        with self._lock:
+            self._provider_connections[provider.lower()] = bool(connected)
 
     def set_baseline(self, symbol: str, reference_price: float):
         if reference_price <= 0:
@@ -162,10 +168,18 @@ class LiveMarketStore:
                     "received_at": tick.received_at,
                     "market_time": tick.market_time,
                 }
+            providers_with_ticks = sorted({tick.provider for tick in self._latest.values()})
+            connected_providers = sorted(
+                provider for provider, connected in self._provider_connections.items()
+                if connected
+            )
             return {
                 "streaming_runtime": "IN_PROCESS_STORE",
-                "connected": False,
+                "connected": bool(connected_providers),
+                "connected_providers": connected_providers,
+                "providers_with_ticks": providers_with_ticks,
+                "first_tick_received": bool(providers_with_ticks),
                 "symbols_seen": len(symbols),
                 "symbols": symbols,
-                "note": "No live connection is implied by the existence of stored ticks.",
+                "note": "Socket connection and receipt of market ticks are reported separately.",
             }
