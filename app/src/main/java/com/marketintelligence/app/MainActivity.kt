@@ -225,7 +225,7 @@ class MainActivity : Activity() {
         addText(root, "MARKET INTELLIGENCE", 25f)
         addText(root, "Your read-only market workspace", 14f)
         val notice = TextView(this).apply {
-            text = "PRIVATE DEVICE ALERTS ENABLED\\n$message"
+            text = "PRIVATE DEVICE ALERTS ENABLED\n$message"
             textSize = 13f
             setTextColor(android.graphics.Color.rgb(45, 92, 73))
             setPadding(14, 12, 14, 12)
@@ -312,7 +312,7 @@ class MainActivity : Activity() {
             root.removeView(status)
             addText(root, "FYERS MARKET SNAPSHOT", 13f)
             val freshness = TextView(this).apply {
-                text = "Freshness: ${normalized?.optString("freshness", "UNKNOWN")} • Snapshot received: ${json.optString("received_at", "N/A")}\\nQuote snapshot time is not the last-trade time."
+                text = "Freshness: ${normalized?.optString("freshness", "UNKNOWN")} • Snapshot received: ${json.optString("received_at", "N/A")}\nQuote snapshot time is not the last-trade time."
                 textSize = 12f
                 setTextColor(android.graphics.Color.rgb(125, 83, 25))
                 setPadding(14, 12, 14, 12)
@@ -347,14 +347,14 @@ class MainActivity : Activity() {
                 })
                 val change = item.optDouble("change_percent", 0.0)
                 card.addView(TextView(this).apply {
-                    text = "₹/Index LTP  ${item.opt("last_price") ?: "N/A"}     ${if (change >= 0) "+" else ""}${item.opt("change_percent") ?: "N/A"}%"
+                    text = "LTP  ₹${item.opt("last_price") ?: "N/A"}     ${if (change >= 0) "+" else ""}${item.opt("change_percent") ?: "N/A"}%"
                     textSize = 19f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     setTextColor(if (change >= 0) android.graphics.Color.rgb(20, 130, 83) else android.graphics.Color.rgb(190, 55, 55))
                     setPadding(0, 8, 0, 8)
                 })
                 card.addView(TextView(this).apply {
-                    text = "Open  ${item.opt("open") ?: "—"}     High  ${item.opt("high") ?: "—"}\\nLow  ${item.opt("low") ?: "—"}     Volume  ${item.opt("volume") ?: "—"}"
+                    text = "OPEN  ${item.opt("open") ?: "—"}     HIGH  ${item.opt("high") ?: "—"}\nLOW  ${item.opt("low") ?: "—"}     VOLUME  ${item.opt("volume") ?: "—"}"
                     textSize = 13f
                     setTextColor(android.graphics.Color.rgb(90, 102, 118))
                 })
@@ -435,7 +435,7 @@ class MainActivity : Activity() {
             root.removeView(status)
             addText(root, "NIFTY • OPTIONS SNAPSHOT", 13f)
             val info = TextView(this).apply {
-                text = "Freshness: ${envelope.optString("freshness", "UNKNOWN")}\\nReceived: ${envelope.optString("received_at", "N/A")}\\nThis is a quote snapshot, not a verified live tick."
+                text = "Freshness: ${envelope.optString("freshness", "UNKNOWN")}\nReceived: ${envelope.optString("received_at", "N/A")}\nThis is a quote snapshot, not a verified live tick."
                 textSize = 12f
                 setTextColor(android.graphics.Color.rgb(125, 83, 25))
                 setPadding(14, 12, 14, 12)
@@ -480,13 +480,13 @@ class MainActivity : Activity() {
                     setTextColor(android.graphics.Color.rgb(35, 48, 67))
                 })
                 card.addView(TextView(this).apply {
-                    text = "LTP  ${item.opt("ltp") ?: "—"}      OI  ${item.opt("oi") ?: "—"}      OI change  ${item.opt("oich") ?: "—"}"
+                    text = "LTP  ${item.opt("ltp") ?: "—"}\nOPEN INTEREST  ${item.opt("oi") ?: "—"}\nOI CHANGE  ${item.opt("oich") ?: "—"}"
                     textSize = 14f
                     setTextColor(android.graphics.Color.rgb(55, 68, 84))
                     setPadding(0, 7, 0, 5)
                 })
                 card.addView(TextView(this).apply {
-                    text = "IV  ${greek?.opt("iv") ?: "—"}   Delta  ${greek?.opt("delta") ?: "—"}   Gamma  ${greek?.opt("gamma") ?: "—"}\\nTheta  ${greek?.opt("theta") ?: "—"}   Vega  ${greek?.opt("vega") ?: "—"}"
+                    text = "IV  ${greek?.opt("iv") ?: "—"}     DELTA  ${greek?.opt("delta") ?: "—"}\nGAMMA  ${greek?.opt("gamma") ?: "—"}\nTheta  ${greek?.opt("theta") ?: "—"}\nVEGA  ${greek?.opt("vega") ?: "—"}"
                     textSize = 12f
                     setTextColor(android.graphics.Color.rgb(90, 102, 118))
                 })
@@ -505,10 +505,10 @@ class MainActivity : Activity() {
             val chain = data?.optJSONArray("optionsChain")
             val expiries = data?.optJSONArray("expiryData")
             val out = StringBuilder()
-            out.append("NIFTY OPTIONS CHAIN\\n")
-            out.append("Snapshot received: ${envelope.optString("received_at", "N/A")}\\n")
-            out.append("Freshness: ${envelope.optString("freshness", "UNKNOWN")}\\n")
-            out.append("Call OI: ${data?.opt("callOi") ?: "N/A"} | Put OI: ${data?.opt("putOi") ?: "N/A"}\\n")
+            out.append("NIFTY OPTIONS CHAIN\n")
+            out.append("Snapshot received: ${envelope.optString("received_at", "N/A")}\n")
+            out.append("Freshness: ${envelope.optString("freshness", "UNKNOWN")}\n")
+            out.append("Call OI: ${data?.opt("callOi") ?: "N/A"} | Put OI: ${data?.opt("putOi") ?: "N/A"}\n")
             if (expiries != null && expiries.length() > 0) {
                 out.append("Available expiries: ")
                 for (i in 0 until expiries.length()) {
@@ -516,9 +516,9 @@ class MainActivity : Activity() {
                     if (i > 0) out.append(", ")
                     out.append("${expiry.optString("date")} [${expiry.optString("expiry")}]")
                 }
-                out.append("\\n")
+                out.append("\n")
             }
-            out.append("Strike | Type | LTP | OI | OI change | IV | Delta | Theta\\n")
+            out.append("Strike | Type | LTP | OI | OI change | IV | Delta | Theta\n")
             if (chain == null || chain.length() == 0) {
                 out.append("No option contracts returned. Check FYERS F&O data permissions.")
             } else {
@@ -529,10 +529,10 @@ class MainActivity : Activity() {
                     out.append("${item.opt("strike_price")} | ${item.optString("option_type")} | ")
                     out.append("${item.opt("ltp") ?: "N/A"} | ${item.opt("oi") ?: "N/A"} | ")
                     out.append("${item.opt("oich") ?: "N/A"} | ${greeks?.opt("iv") ?: "N/A"} | ")
-                    out.append("${greeks?.opt("delta") ?: "N/A"} | ${greeks?.opt("theta") ?: "N/A"}\\n")
+                    out.append("${greeks?.opt("delta") ?: "N/A"} | ${greeks?.opt("theta") ?: "N/A"}\n")
                 }
             }
-            out.append("\\nRead-only snapshot. No orders are placed.")
+            out.append("\nRead-only snapshot. No orders are placed.")
             out.toString()
         } catch (_: Exception) {
             "Could not read FYERS option-chain response. Please retry."
