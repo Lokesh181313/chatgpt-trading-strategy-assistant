@@ -98,3 +98,54 @@ def validate_calendar_evidence(record: dict[str, Any]) -> dict[str, Any]:
         "reasons": reasons,
         "evidence": dict(record) if valid else None,
     }
+
+
+def create_calendar_evidence_record(
+    *,
+    exchange: str,
+    segment: str,
+    session_date: str,
+    calendar_version: str,
+    source_url: str,
+    source_reference: str,
+    source_published_at: str,
+    verified_at: str,
+    status: str,
+    source_document_bytes: bytes,
+    trading_day_verified: bool | None = None,
+    session_profile: str | None = None,
+    instrument_classification: str | None = None,
+    closure_type: str | None = None,
+    session_windows: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Create a record whose document hash is computed from supplied bytes.
+
+    The caller must obtain the bytes from the cited official source. This
+    helper does not download documents or independently authenticate notices.
+    """
+    import hashlib
+
+    if not isinstance(source_document_bytes, bytes) or not source_document_bytes:
+        return {"valid": False, "status": "UNKNOWN",
+                "reasons": ["source_document_bytes_missing"], "evidence": None}
+    record: dict[str, Any] = {
+        "exchange": exchange,
+        "segment": segment,
+        "session_date": session_date,
+        "calendar_version": calendar_version,
+        "source_url": source_url,
+        "source_reference": source_reference,
+        "source_sha256": hashlib.sha256(source_document_bytes).hexdigest(),
+        "source_published_at": source_published_at,
+        "verified_at": verified_at,
+        "status": status,
+    }
+    optional = {
+        "trading_day_verified": trading_day_verified,
+        "session_profile": session_profile,
+        "instrument_classification": instrument_classification,
+        "closure_type": closure_type,
+        "session_windows": session_windows,
+    }
+    record.update({key: value for key, value in optional.items() if value is not None})
+    return validate_calendar_evidence(record)
