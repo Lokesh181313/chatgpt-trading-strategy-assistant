@@ -548,6 +548,9 @@ class InstrumentMaster:
                             "WHERE NOT EXISTS (SELECT 1 FROM fyers_collisions c WHERE c.symbol=s.symbol)",
                             (name,),
                         )
+                # Publish the completed source to Neon only after local staging succeeds.
+                # The Postgres transaction replaces the source atomically for readers.
+                self._persist_sqlite_source_to_postgres(name)
                 self._set_source_status(name, {
                     "status": "READY", "fetched_at": fetched,
                     "instrument_count": valid_count,
@@ -591,7 +594,7 @@ class InstrumentMaster:
             "total_provider_instruments": sum(self._source_count(name) for name in FYERS_MASTERS)
                 + sum(len(value) for value in self._records.values()),
             "cache_dir": str(self.cache_dir),
-            "storage": "SQLITE_DISK_BACKED",
+            "storage": "NEON_POSTGRESQL" if self._postgres_enabled else "SQLITE_DISK_BACKED",
         }
 
     def _iter_instruments(self, provider: str | None = None):
