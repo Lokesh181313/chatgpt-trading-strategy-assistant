@@ -47,7 +47,15 @@ live_market_store = live_stream_service.store
 def build_scan_coordinator():
     backend = os.getenv('SCAN_STATE_BACKEND', 'sqlite').strip().lower()
     if backend == 'postgres':
-        return PostgresScanCoordinator(history_limit=1000)
+        database_url = os.getenv('SCAN_STATE_DATABASE_URL')
+        if not database_url:
+            raise RuntimeError(
+                'SCAN_STATE_DATABASE_URL is required when SCAN_STATE_BACKEND=postgres'
+            )
+        schema = os.getenv('SCAN_STATE_SCHEMA', 'app_private').strip()
+        return PostgresScanCoordinator(
+            history_limit=1000, database_url=database_url, schema=schema
+        )
     if backend != 'sqlite':
         raise RuntimeError('SCAN_STATE_BACKEND must be sqlite or postgres')
     return ScanCoordinator(history_limit=1000)
