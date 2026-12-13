@@ -1,0 +1,104 @@
+import unittest
+from datetime import datetime, timedelta, timezone
+
+from data_quality import assess_historical_data_quality
+
+
+class HistoricalDataQualityTests(unittest.TestCase):
+    def setUp(self):
+        start = datetime(2026, 12, 10, 9, 15, tzinfo=timezone.utc)
+        self.candles = []
+        for index in range(60):
+            stamp = start + timedelta(minutes=5 * index)
+            price = 100.0 + index
+            self.candles.append({
+                "time": stamp.isoformat(),
+                "open": price,
+                "high": price + 1,
+                "low": price - 1,
+                "close": price + 0.5,
+                "volume": 1000,
+            })
+        self.kwargs = {
+            "provider": "FYERS",
+            "candles": self.candles,
+            "interval": "5minute",
+            "source_time": self.candles[-1]["time"],
+            "received_at": datetime.now(timezone.utc).isoformat(),
+            "entitlement_verified": True,
+            "timestamps_verified": True,
+            "completed_candles": True,
+            "gaps_valid": True,
+            "start_time": self.candles[0]["time"],
+            "end_time": self.candles[-1]["time"],
+        }
+
+    def test_all_explicit_evidence_is_signal_eligible(self):
+        result = assess_historical_data_quality(**self.kwargs)
+        self.assertEqual(result.quality_status, "VERIFIED")
+        self.assertTrue(result.signal_eligible)
+        self.assertEqual(result.candle_count, 60)
+        self.assertEqual(result.rejection_reasons, ())
+
+    def test_default_or_unverified_entitlement_fails_closed(self):
+        kwargs = dict(self.kwargs, entitlement_verified=False)
+        result = assess_historical_data_quality(**kwargs)
+        self.assertFalse(result.signal_eligible)
+        self.assertEqual(result.quality_status, "UNVERIFIED")
+        self.assertIn("entitlement_unverified", result.rejection_reasons)
+
+    def test_unverified_timestamp_completion_and_gaps_fail_closed(self):
+        kwargs = dict(
+            self.kwargs,
+            timestamps_verified=False,
+            completed_candles=False,
+            gaps_valid=False,
+        )
+        result = assess_historical_data_quality(**kwargs)
+        self.assertFalse(result.signal_eligible)
+        self.assertIn("timestamps_unverified", result.rejection_reasons)
+        self.assertIn("candle_completion_unverified", result.rejection_reasons)
+        self.assertIn("candle_gaps_unverified", result.rejection_reasons)
+
+    def test_rejects_naive_or_out_of_order_candle_timestamps(self):
+        candles = [dict(item) for item in self.candles]
+        candles[10]["time"] = "2026-12-10T10:05:00"
+        result = assess_historical_data_quality(**dict(self.kwargs, candles=candles))
+        self.assertFalse(result.signal_eligible)
+        self.assertIn("candle_timestamps_invalid", result.rejection_reasons)
+
+    def test_rejects_invalid_ohlcv(self):
+        candles = [dict(item) for item in self.candles]
+        candles[3]["high"] = candles[3]["low"] - 1
+        result = assess_historical_data_quality(**dict(self.kwargs, candles=candles))
+        self.assertFalse(result.signal_eligible)
+        self.assertIn("ohlcv_invalid", result.rejection_reasons)
+
+    def test_rejects_candles_outside_requested_range(self):
+        candles = [dict(item) for item in self.candles]
+        candles[-1]["time"] = (
+            datetime.fromisoformat(candles[-1]["time"]) + timedelta(days=1)
+        ).isoformat()
+        result = assess_historical_data_quality(**dict(self.kwargs, candles=candles))
+        self.assertFalse(result.signal_eligible)
+        self.assertIn("candle_outside_requested_range", result.rejection_reasons)
+
+    def test_rejects_insufficient_history(self):
+        result = assess_historical_data_quality(**dict(self.kwargs, candles=self.candles[:20]))
+        self.assertFalse(result.signal_eligible)
+        self.assertIn("insufficient_candles", result.rejection_reasons)
+
+    def test_rejects_missing_source_time_or_requested_range(self):
+        kwargs = dict(self.kwargs, source_time=None, start_time=None, end_time=None)
+        result = assess_historical_data_quality(**kwargs)
+        self.assertFalse(result.signal_eligible)
+        self.assertIn("source_time_unverified", result.rejection_reasons)
+        self.assertIn("requested_range_unverified", result.rejection_reasons)
+
+    def test_assessment_serializes_reasons_as_json_friendly_list(self):
+        result = assess_historical_data_quality(**dict(self.kwargs, entitlement_verified=False))
+        self.assertIsInstance(result.to_dict()["rejection_reasons"], list)
+
+
+if __name__ == "__main__":
+    unittest.main()
