@@ -575,7 +575,25 @@ class InstrumentMaster:
             ])).lower()
             if q in haystack:
                 results.append(item.to_dict())
-        results.sort(key=lambda x: (x["provider"] or "", x["exchange"], x["symbol"]))
+        def relevance(item):
+            symbol = (item["symbol"] or "").lower()
+            underlying = (item["underlying"] or "").lower()
+            display_name = (item["display_name"] or "").lower()
+            # Prefer exact trading-symbol/underlying matches over broad company-name
+            # substring matches (e.g. RELIANCE should rank RELIANCE-EQ above RCOM).
+            if symbol == q or symbol.endswith(":" + q) or underlying == q:
+                score = 0
+            elif symbol.split(":")[-1].startswith(q) or underlying.startswith(q):
+                score = 1
+            elif display_name.startswith(q):
+                score = 2
+            elif q in symbol or q in underlying:
+                score = 3
+            else:
+                score = 4
+            return (score, item["provider"] or "", item["exchange"], symbol)
+
+        results.sort(key=relevance)
         return results[:limit]
 
     def list_instruments(
