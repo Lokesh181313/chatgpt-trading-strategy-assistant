@@ -38,6 +38,9 @@ Feature status and milestone acceptance criteria are maintained in [`docs/FEATUR
 - Do not start stream until an actual NSE trading session and explicit user authorization.
 - Groww must remain untouched.
 - Current service runs on Render Free; account for sleep/restarts.
+- Instrument-master ingestion now streams FYERS top-level JSON records into SQLite rather than reading the full JSON file and retaining the entire catalogue in RAM. SQLite connections are explicitly closed and writes are transactional; provider-native duplicate-symbol conflicts are quarantined.
+- CI run #478 passed after adding streaming-parser and SQLite restart tests. Render deploy for commit `bde29109b0ab2868ff82faff00b3559ecd0628bf` is LIVE. This proves deployment, not a successful large-master runtime refresh.
+- SQLite/cache directory remains `/tmp` by default on Render Free and is ephemeral across instance replacement/restarts; durable storage is not solved by this change.
 
 ## Next task
 
