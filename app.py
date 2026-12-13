@@ -448,7 +448,10 @@ def fetch_and_scan_technical_stocks(req: HistoricalScannerRequest):
                 source_time=response.market_timestamp,
                 received_at=response.received_at,
                 entitlement_verified=response.entitlement_verified,
-                timestamps_verified=False,
+                timestamps_verified=bool(
+                    isinstance(response.normalized, dict)
+                    and response.normalized.get("timestamps_verified") is True
+                ),
                 completed_candles=False,
                 gaps_valid=False,
                 start_time=req.start_time,
