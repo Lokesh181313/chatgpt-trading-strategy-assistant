@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from data_quality import assess_historical_data_quality
+from data_quality import assess_historical_data_quality, validate_expected_candle_schedule
 
 
 class HistoricalDataQualityTests(unittest.TestCase):
@@ -94,6 +94,28 @@ class HistoricalDataQualityTests(unittest.TestCase):
         self.assertFalse(result.signal_eligible)
         self.assertIn("source_time_unverified", result.rejection_reasons)
         self.assertIn("requested_range_unverified", result.rejection_reasons)
+
+    def test_expected_schedule_detects_missing_candle(self):
+        result = validate_expected_candle_schedule(
+            observed_candle_times=["2026-12-10T09:15:00+05:30", "2026-12-10T09:25:00+05:30"],
+            expected_candle_times=["2026-12-10T09:15:00+05:30", "2026-12-10T09:20:00+05:30", "2026-12-10T09:25:00+05:30"],
+        )
+        self.assertTrue(result["verified"])
+        self.assertFalse(result["valid"])
+        self.assertEqual(len(result["missing_candle_times"]), 1)
+
+    def test_expected_schedule_accepts_exact_session_match(self):
+        times = ["2026-12-10T09:15:00+05:30", "2026-12-10T09:20:00+05:30"]
+        result = validate_expected_candle_schedule(observed_candle_times=times, expected_candle_times=times)
+        self.assertTrue(result["verified"])
+        self.assertTrue(result["valid"])
+
+    def test_expected_schedule_rejects_naive_timestamps(self):
+        result = validate_expected_candle_schedule(
+            observed_candle_times=["2026-12-10T09:15:00"],
+            expected_candle_times=["2026-12-10T09:15:00+05:30"],
+        )
+        self.assertFalse(result["verified"])
 
     def test_assessment_serializes_reasons_as_json_friendly_list(self):
         result = assess_historical_data_quality(**dict(self.kwargs, entitlement_verified=False))
