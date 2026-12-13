@@ -334,6 +334,12 @@ def market_stream_sdk_status():
     }
 
 
+def require_firebase_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(firebase_bearer),
+) -> str:
+    return verify_firebase_bearer(credentials)
+
+
 @app.post("/market-data/stream/fyers/start")
 def market_stream_fyers_start(
     req: FyersStreamStartRequest,
