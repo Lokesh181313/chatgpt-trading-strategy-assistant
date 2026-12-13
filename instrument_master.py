@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
 import os
 import tempfile
 import sqlite3
@@ -560,6 +561,7 @@ class InstrumentMaster:
                     "ingestion": "STREAMING_JSON_TO_SQLITE",
                 })
             except Exception as exc:
+                logging.exception("FYERS instrument master refresh failed for %s", name)
                 existing = self._source_status.get(name)
                 if existing and existing.get("status") in {"READY", "STALE_CACHE"}:
                     stale = dict(existing)
