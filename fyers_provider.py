@@ -48,6 +48,49 @@ def normalize_fyers_quotes(payload: dict) -> dict:
     }
 
 
+def normalize_fyers_historical_evidence(payload: dict) -> dict:
+    """Validate FYERS epoch candle timestamps without claiming freshness.
+
+    The returned source_time is the last candle's start timestamp, not the
+    response time or proof that the last candle is complete.
+    """
+    from datetime import datetime, timezone
+    from math import isfinite
+
+    raw = payload.get("candles") if isinstance(payload, dict) else None
+    if not isinstance(raw, list) or not raw:
+        return {
+            "timestamps_verified": False,
+            "source_time": None,
+            "timestamp_evidence": "No candle timestamps were supplied.",
+        }
+
+    stamps = []
+    try:
+        for candle in raw:
+            if not isinstance(candle, (list, tuple)) or not candle:
+                raise ValueError("Malformed candle timestamp row.")
+            epoch = float(candle[0])
+            if not isfinite(epoch):
+                raise ValueError("Non-finite candle timestamp.")
+            stamps.append(epoch)
+        if any(current <= previous for previous, current in zip(stamps, stamps[1:])):
+            raise ValueError("Candle timestamps are not strictly increasing.")
+        source_time = datetime.fromtimestamp(stamps[-1], tz=timezone.utc).isoformat()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return {
+            "timestamps_verified": False,
+            "source_time": None,
+            "timestamp_evidence": "FYERS epoch timestamps failed validation.",
+        }
+
+    return {
+        "timestamps_verified": True,
+        "source_time": source_time,
+        "timestamp_evidence": "FYERS candle-start epoch timestamps validated; not a freshness or completion guarantee.",
+    }
+
+
 class FyersProvider:
     provider_name = "fyers"
 
@@ -91,4 +134,11 @@ class FyersProvider:
             resolution=interval,
             segment=segment,
         )
-        return ProviderResponse.wrap(self.provider_name, "HISTORICAL_CANDLES", payload)
+        evidence = normalize_fyers_historical_evidence(payload)
+        return ProviderResponse.wrap(
+            self.provider_name,
+            "HISTORICAL_CANDLES",
+            payload,
+            market_timestamp=evidence["source_time"],
+            normalized=evidence,
+        )
