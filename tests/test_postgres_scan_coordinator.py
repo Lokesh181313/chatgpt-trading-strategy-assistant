@@ -10,6 +10,7 @@ from postgres_scan_coordinator import PostgresScanCoordinator
 
 
 DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+DATABASE_SCHEMA = os.getenv("TEST_DATABASE_SCHEMA", "app_private")
 
 
 @unittest.skipUnless(DATABASE_URL, "TEST_DATABASE_URL is not configured")
@@ -17,12 +18,12 @@ class PostgresScanCoordinatorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.coordinator = PostgresScanCoordinator(
-            history_limit=5, database_url=DATABASE_URL
+            history_limit=5, database_url=DATABASE_URL, schema=DATABASE_SCHEMA
         )
 
     def setUp(self):
         with self.coordinator._connect() as db:
-            db.execute("TRUNCATE app_private.scan_retry_queue RESTART IDENTITY")
+            db.execute("TRUNCATE scan_retry_queue RESTART IDENTITY")
             db.execute("TRUNCATE app_private.scan_history RESTART IDENTITY")
             db.execute("TRUNCATE app_private.scan_cursors")
 
@@ -38,7 +39,7 @@ class PostgresScanCoordinatorTests(unittest.TestCase):
             key, stale["offset"], stale["next_offset"],
             expected_cursor=stale["expected_cursor"],
         ))
-        restarted = PostgresScanCoordinator(database_url=DATABASE_URL)
+        restarted = PostgresScanCoordinator(database_url=DATABASE_URL, schema=DATABASE_SCHEMA)
         self.assertEqual(restarted.reserve_page(key, 12, 5)["offset"], 5)
 
     def test_retry_claim_is_exclusive_and_can_resolve(self):
