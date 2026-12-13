@@ -105,6 +105,26 @@ class InstrumentMasterTests(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["provider"], "fyers")
 
+    def test_search_ranks_exact_underlying_before_company_name_substring(self):
+        master = InstrumentMaster(cache_dir=tempfile.mkdtemp())
+        items = [
+            normalize_fyers_row("NSE:RCOM-BE", {
+                "exchangeName": "NSE", "symTicker": "NSE:RCOM-BE",
+                "symDetails": "RELIANCE COMMUNICATIONS L", "isin": "INE330H01018"
+            }, "NSE_CM"),
+            normalize_fyers_row("NSE:RELIANCE-EQ", {
+                "exchangeName": "NSE", "symTicker": "NSE:RELIANCE-EQ",
+                "symDetails": "RELIANCE INDUSTRIES LTD", "isin": "INE002A01018"
+            }, "NSE_CM"),
+        ]
+        master._replace_source("NSE_CM", items, "2026-12-13T00:00:00+00:00")
+        results = master.search(
+            "RELIANCE", provider="fyers", exchange="NSE",
+            instrument_type="EQUITY", limit=1
+        )
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["symbol"], "NSE:RELIANCE-EQ")
+
     def test_list_instruments_filters_and_paginates_stably(self):
         master = InstrumentMaster(cache_dir=tempfile.mkdtemp())
         items = [
