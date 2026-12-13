@@ -50,6 +50,31 @@ class RequestControllerTests(unittest.TestCase):
             controller.call("groww", operation)
         self.assertEqual(attempts["n"], 2)
 
+    def test_classifies_transient_transport_and_server_failures(self):
+        controller = ProviderRequestController(min_interval_seconds=0)
+        for message in (
+            "FYERS HTTP 408 response.",
+            "FYERS HTTP 429 response.",
+            "FYERS HTTP 503 response.",
+            "Unable to reach FYERS market-data API.",
+            "Groww API request timed out",
+            "Connection reset by peer",
+        ):
+            with self.subTest(message=message):
+                self.assertTrue(controller.retryable(RuntimeError(message)))
+
+    def test_does_not_classify_auth_or_validation_as_retryable(self):
+        controller = ProviderRequestController(min_interval_seconds=0)
+        for message in (
+            "FYERS HTTP 401 response.",
+            "FYERS HTTP 403 response.",
+            "Invalid symbol",
+            "Unsupported FYERS candle resolution.",
+            "Historical data failed quality validation",
+        ):
+            with self.subTest(message=message):
+                self.assertFalse(controller.retryable(RuntimeError(message)))
+
     def test_invalid_configuration_rejected(self):
         with self.assertRaises(ValueError):
             ProviderRequestController(max_attempts=0)
