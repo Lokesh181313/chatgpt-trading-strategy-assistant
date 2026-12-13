@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Sequence
 
 
-_INTERVAL = re.compile(r"^(\\d+)(minute|min|hour|day)$", re.IGNORECASE)
+_INTERVAL = re.compile(r"^(\d+)(minute|min|hour|day)$", re.IGNORECASE)
 
 
 def interval_duration(interval: str) -> timedelta | None:
