@@ -38,6 +38,24 @@ def load_calendar_evidence_manifest(
                 "reason": "manifest_parse_failed", "detail": str(exc),
                 "expected_candle_times": []}
 
+    if not isinstance(data, dict):
+        return {"status": "UNKNOWN", "verified": False,
+                "reason": "manifest_object_invalid", "expected_candle_times": []}
+
+    if not isinstance(source_documents, Mapping):
+        return {"status": "UNKNOWN", "verified": False,
+                "reason": "source_documents_invalid", "expected_candle_times": []}
+    normalized_documents: dict[str, bytes] = {}
+    for key, value in source_documents.items():
+        if not isinstance(key, str):
+            return {"status": "UNKNOWN", "verified": False,
+                    "reason": "source_document_digest_invalid", "expected_candle_times": []}
+        normalized_key = key.lower()
+        if normalized_key in normalized_documents and normalized_documents[normalized_key] != value:
+            return {"status": "UNKNOWN", "verified": False,
+                    "reason": "source_document_digest_ambiguous", "expected_candle_times": []}
+        normalized_documents[normalized_key] = value
+
     required = ("manifest_version", "exchange", "segment", "calendar_version",
                 "start_date", "end_date", "date_evidence")
     missing = [key for key in required if key not in data]
@@ -65,12 +83,12 @@ def load_calendar_evidence_manifest(
                     "reason": "manifest_calendar_version_mismatch",
                     "expected_candle_times": []}
         digest = record.get("source_sha256")
-        if not isinstance(digest, str) or digest not in source_documents:
+        if not isinstance(digest, str) or digest.lower() not in normalized_documents:
             return {"status": "UNKNOWN", "verified": False,
                     "reason": "source_document_bytes_missing",
                     "source_reference": record.get("source_reference"),
                     "expected_candle_times": []}
-        raw = source_documents[digest]
+        raw = normalized_documents[digest.lower()]
         if not isinstance(raw, bytes) or not raw:
             return {"status": "UNKNOWN", "verified": False,
                     "reason": "source_document_bytes_invalid",
