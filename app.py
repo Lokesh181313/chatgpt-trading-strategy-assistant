@@ -120,6 +120,13 @@ class UnifiedLTPRequest(BaseModel):
     symbols: List[str] = Field(min_length=1, max_length=50)
     segment: Literal["CASH", "FNO"] = "CASH"
 
+class FyersOptionChainRequest(BaseModel):
+    symbol: str = Field(min_length=1, max_length=100)
+    strikecount: int = Field(default=5, ge=1, le=50)
+    timestamp: str | None = None
+    greeks: bool = True
+
+
 
 class UnifiedHistoricalCandlesRequest(BaseModel):
     exchange: Literal["NSE", "BSE"]
@@ -903,6 +910,31 @@ def unified_market_ltp(provider: str, req: UnifiedLTPRequest):
     except ProviderNotImplementedError as exc:
         raise HTTPException(status_code=501, detail=str(exc)) from exc
     except (GrowwAPIError, FyersAPIError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/market-data/fyers/option-chain")
+def fyers_option_chain(req: FyersOptionChainRequest):
+    """Read-only FYERS option chain, including available expiries and optional Greeks."""
+    try:
+        from fyers_client import FyersClient
+        payload = FyersClient().get_option_chain(
+            symbol=req.symbol,
+            strikecount=req.strikecount,
+            timestamp=req.timestamp,
+            greeks=req.greeks,
+        )
+        return {
+            "provider": "fyers",
+            "data_type": "OPTION_CHAIN_SNAPSHOT",
+            "received_at": datetime.now().astimezone().isoformat(),
+            "freshness": "UNKNOWN",
+            "note": "REST snapshot receipt time is not a verified last-trade timestamp.",
+            "payload": payload,
+        }
+    except FyersAPIError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
