@@ -26,7 +26,7 @@ class FakeProvider:
 
 class HistoricalScannerApiTests(unittest.TestCase):
     @patch("app.get_market_data_provider", return_value=FakeProvider())
-    def test_fetches_normalizes_and_scans_broker_history(self, get_provider):
+    def test_rejects_unverified_history_before_scanning(self, get_provider):
         item = SimpleNamespace(
             provider="fyers", symbol="NSE:TEST-EQ", exchange="NSE", segment="CASH"
         )
@@ -65,7 +65,7 @@ class HistoricalScannerApiTests(unittest.TestCase):
         )
         result = fetch_and_scan_technical_stocks(req)
         self.assertEqual(result["valid"], 0)
-        self.assertIn("Only 20 candles", result["errors"][0]["error"])
+        self.assertIn("insufficient_candles", result["errors"][0]["data_quality"]["rejection_reasons"])
 
 
 if __name__ == "__main__":
