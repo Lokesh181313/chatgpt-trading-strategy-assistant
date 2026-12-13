@@ -65,3 +65,22 @@ def resolve_calendar_date(*, calendar: dict[str, Any], segment: str, session_dat
         if special.get("date") == session_date:
             return {"status": "SPECIAL_SESSION", "session_windows": special.get("sessions", []), "reason": "official_special_session"}
     return {"status": "UNKNOWN", "session_windows": [], "reason": "date_not_explicitly_covered"}
+
+
+def resolve_regular_session_windows(
+    *, calendar: dict[str, Any], segment: str, profile: str, trading_day_verified: bool
+) -> dict[str, Any]:
+    """Resolve a regular session only when the caller verifies the date is tradable.
+
+    Profile selection is explicit (for example INDEX_DERIVATIVES_EXPIRY).
+    This helper does not infer weekdays, expiry dates, or product classes.
+    """
+    if trading_day_verified is not True:
+        return {"status": "UNKNOWN", "session_windows": [], "reason": "trading_day_not_verified"}
+    segments = calendar.get("segments") if isinstance(calendar, dict) else None
+    config = segments.get(segment) if isinstance(segments, dict) else None
+    profiles = config.get("regular_session_profiles") if isinstance(config, dict) else None
+    windows = profiles.get(profile) if isinstance(profiles, dict) else None
+    if not isinstance(windows, list) or not windows:
+        return {"status": "UNKNOWN", "session_windows": [], "reason": "session_profile_not_available"}
+    return {"status": "REGULAR_SESSION", "session_windows": windows, "reason": "explicit_profile_and_trading_day_verified"}
