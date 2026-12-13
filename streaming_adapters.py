@@ -1,6 +1,7 @@
 """Optional SDK-backed streaming adapters; start only after user configuration."""
 from __future__ import annotations
 
+import json
 import os
 from threading import Thread
 from typing import Callable
@@ -59,6 +60,12 @@ class FyersDataStream:
             self._socket.keep_running()
 
         def on_message(message):
+            # SDK callbacks may provide decoded objects or JSON text.
+            if isinstance(message, str):
+                try:
+                    message = json.loads(message)
+                except (TypeError, ValueError):
+                    return
             if isinstance(message, dict):
                 self.on_message(message)
 
@@ -72,7 +79,7 @@ class FyersDataStream:
         self._socket = data_ws.FyersDataSocket(
             access_token=f"{client_id}:{token}",
             log_path="",
-            litemode=(mode == "SymbolUpdate" and False),
+            litemode=False,
             write_to_file=False,
             reconnect=True,
             on_connect=on_connect,
