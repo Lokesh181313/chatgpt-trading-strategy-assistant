@@ -85,5 +85,39 @@ class CalendarEvidenceContractTests(unittest.TestCase):
         self.assertIn("verified_at_invalid", result["reasons"])
 
 
+    def test_record_factory_hashes_actual_document_bytes(self):
+        from calendar_evidence import create_calendar_evidence_record
+        import hashlib
+        payload = b"official exchange circular test bytes"
+        result = create_calendar_evidence_record(
+            exchange="NSE", segment="NSE_CM", session_date="2026-12-14",
+            calendar_version="NSE-2026-v1",
+            source_url="https://www.nseindia.com/example-circular.pdf",
+            source_reference="NSE/CMTR/EXAMPLE",
+            source_published_at="2025-12-12T10:00:00+05:30",
+            verified_at="2026-12-13T10:00:00+05:30",
+            status="OPEN", source_document_bytes=payload,
+            trading_day_verified=True, session_profile="NON_CAS_EQUITY",
+            instrument_classification="CASH_NON_CAS",
+        )
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["evidence"]["source_sha256"],
+                         hashlib.sha256(payload).hexdigest())
+
+    def test_record_factory_rejects_missing_document_bytes(self):
+        from calendar_evidence import create_calendar_evidence_record
+        result = create_calendar_evidence_record(
+            exchange="NSE", segment="NSE_CM", session_date="2026-12-14",
+            calendar_version="NSE-2026-v1",
+            source_url="https://www.nseindia.com/example-circular.pdf",
+            source_reference="NSE/CMTR/EXAMPLE",
+            source_published_at="2025-12-12T10:00:00+05:30",
+            verified_at="2026-12-13T10:00:00+05:30",
+            status="OPEN", source_document_bytes=b"",
+        )
+        self.assertFalse(result["valid"])
+        self.assertIn("source_document_bytes_missing", result["reasons"])
+
+
 if __name__ == "__main__":
     unittest.main()
