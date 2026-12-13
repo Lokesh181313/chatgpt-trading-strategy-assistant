@@ -289,7 +289,7 @@ class ScanCoordinator:
                 SET attempts=?,status=?,next_retry_at=?,updated_at=?,lease_until=NULL
                 WHERE id=? AND status='CLAIMED'
             """, (
-                row["attempts"] + (0 if success or terminal else 1),
+                row["attempts"] + (0 if success else 1),
                 status, next_retry, now, retry_id,
             ))
             db.commit()
