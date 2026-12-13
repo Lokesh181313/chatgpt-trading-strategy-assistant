@@ -1,9 +1,11 @@
 import json
+import io
 import tempfile
 import unittest
 
 from instrument_master import (
     InstrumentMaster,
+    iter_json_object_pairs,
     normalize_groww_row,
     normalize_fyers_row,
     parse_fyers_json,
@@ -127,6 +129,28 @@ class InstrumentMasterTests(unittest.TestCase):
         second = master.list_instruments("groww", exchange="NSE", limit=1, offset=1)
         self.assertEqual(second["results"][0]["symbol"], "NSE-ZEN")
         self.assertFalse(second["has_more"])
+
+
+    def test_streaming_json_parser_handles_small_chunks_and_nested_values(self):
+        source = io.StringIO('{"NSE:ABC-EQ":{"name":"Alpha","nested":{"x":1}},"NSE:XYZ-EQ":{"name":"Beta"}}')
+        pairs = list(iter_json_object_pairs(source, chunk_size=7))
+        self.assertEqual([key for key, _ in pairs], ["NSE:ABC-EQ", "NSE:XYZ-EQ"])
+        self.assertEqual(pairs[0][1]["nested"]["x"], 1)
+
+    def test_fyers_sqlite_catalogue_survives_object_restart(self):
+        cache_dir = tempfile.mkdtemp()
+        first = InstrumentMaster(cache_dir=cache_dir)
+        item = normalize_fyers_row("NSE:SBIN-EQ", {
+            "exchangeName": "NSE", "symTicker": "NSE:SBIN-EQ",
+            "symDetails": "State Bank of India", "isin": "INE062A01020",
+            "tradeStatus": 1
+        }, "NSE_CM")
+        first._replace_source("NSE_CM", [item], "2026-12-13T00:00:00+00:00")
+        second = InstrumentMaster(cache_dir=cache_dir)
+        found = second.search("State Bank", provider="fyers")
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["symbol"], "NSE:SBIN-EQ")
+        self.assertEqual(second.status()["sources"]["NSE_CM"]["instrument_count"], 1)
 
     def test_unknown_fyers_master_rejected(self):
         master = InstrumentMaster(cache_dir=tempfile.mkdtemp())
