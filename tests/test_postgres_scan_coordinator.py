@@ -1,0 +1,86 @@
+"""PostgreSQL integration tests for durable scanner state.
+
+The suite runs against the disposable PostgreSQL service in GitHub Actions.
+"""
+import os
+import unittest
+from datetime import datetime, timezone
+
+from postgres_scan_coordinator import PostgresScanCoordinator
+
+
+DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+
+
+@unittest.skipUnless(DATABASE_URL, "TEST_DATABASE_URL is not configured")
+class PostgresScanCoordinatorTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.coordinator = PostgresScanCoordinator(
+            history_limit=5, database_url=DATABASE_URL
+        )
+
+    def setUp(self):
+        with self.coordinator._connect() as db:
+            db.execute("TRUNCATE app_private.scan_retry_queue RESTART IDENTITY")
+            db.execute("TRUNCATE app_private.scan_history RESTART IDENTITY")
+            db.execute("TRUNCATE app_private.scan_cursors")
+
+    def test_cursor_compare_and_set_survives_new_instance(self):
+        key = "fyers|NSE|EQUITY|"
+        first = self.coordinator.reserve_page(key, 12, 5)
+        stale = self.coordinator.reserve_page(key, 12, 5)
+        self.assertTrue(self.coordinator.commit_page(
+            key, first["offset"], first["next_offset"],
+            expected_cursor=first["expected_cursor"],
+        ))
+        self.assertFalse(self.coordinator.commit_page(
+            key, stale["offset"], stale["next_offset"],
+            expected_cursor=stale["expected_cursor"],
+        ))
+        restarted = PostgresScanCoordinator(database_url=DATABASE_URL)
+        self.assertEqual(restarted.reserve_page(key, 12, 5)["offset"], 5)
+
+    def test_retry_claim_is_exclusive_and_can_resolve(self):
+        key = "fyers|NSE|EQUITY|"
+        self.coordinator.enqueue_retries(key, [
+            {"symbol": "NSE:AAA-EQ", "retryable": True, "error": "HTTP 503"}
+        ], retry_delay_seconds=0)
+        worker_a = self.coordinator.claim_due_retries(key, limit=5)
+        worker_b = PostgresScanCoordinator(database_url=DATABASE_URL).claim_due_retries(
+            key, limit=5
+        )
+        self.assertEqual(len(worker_a), 1)
+        self.assertEqual(worker_b, [])
+        self.assertTrue(self.coordinator.finish_retry(worker_a[0]["id"], success=True))
+        status = self.coordinator.retry_queue_status(key)
+        self.assertEqual(status["resolved"], 1)
+        self.assertEqual(status["pending"], 0)
+
+    def test_retry_lease_recovery(self):
+        key = "fyers|NSE|EQUITY|"
+        self.coordinator.enqueue_retries(key, [
+            {"symbol": "NSE:BBB-EQ", "retryable": True, "error": "timeout"}
+        ], retry_delay_seconds=0)
+        claimed = self.coordinator.claim_due_retries(key, lease_seconds=1)
+        self.assertEqual(len(claimed), 1)
+        with self.coordinator._connect() as db:
+            db.execute(
+                "UPDATE app_private.scan_retry_queue "
+                "SET lease_until=%s WHERE id=%s",
+                (datetime(2000, 1, 1, tzinfo=timezone.utc), claimed[0]["id"]),
+            )
+        recovered = self.coordinator.claim_due_retries(key)
+        self.assertEqual(len(recovered), 1)
+        self.assertEqual(recovered[0]["status"], "CLAIMED")
+
+    def test_history_is_bounded_and_restart_persistent(self):
+        for symbol in ["A", "B", "C", "D", "E", "F"]:
+            self.coordinator.record("key", [{"symbol": symbol}], [])
+        restarted = PostgresScanCoordinator(history_limit=3, database_url=DATABASE_URL)
+        self.assertEqual(len(restarted.history(10)), 3)
+        self.assertEqual(restarted.history(10)[0]["symbol"], "F")
+
+
+if __name__ == "__main__":
+    unittest.main()
