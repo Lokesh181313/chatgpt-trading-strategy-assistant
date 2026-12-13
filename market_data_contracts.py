@@ -17,6 +17,7 @@ class ProviderResponse:
     market_timestamp: str | None = None
     freshness: str = "UNKNOWN"
     entitlement_verified: bool = False
+    normalized: Any = None
 
     @classmethod
     def wrap(
@@ -25,6 +26,7 @@ class ProviderResponse:
         data_type: str,
         payload: Any,
         market_timestamp: str | None = None,
+        normalized: Any = None,
     ) -> "ProviderResponse":
         return cls(
             provider=provider,
@@ -32,6 +34,11 @@ class ProviderResponse:
             received_at=datetime.now(timezone.utc).isoformat(),
             payload=payload,
             market_timestamp=market_timestamp,
+            normalized=normalized,
+            payload_format=(
+                "PROVIDER_NATIVE_PLUS_NORMALIZED"
+                if normalized is not None else "PROVIDER_NATIVE"
+            ),
         )
 
     def to_dict(self) -> dict:
@@ -44,6 +51,7 @@ class ProviderResponse:
             "entitlement_verified": self.entitlement_verified,
             "payload_format": self.payload_format,
             "payload": self.payload,
+            **({"normalized": self.normalized} if self.normalized is not None else {}),
         }
 
 
