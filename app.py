@@ -312,6 +312,23 @@ def market_stream_status():
     return live_stream_service.status()
 
 
+@app.get("/market-data/stream/sdk-status")
+def market_stream_sdk_status():
+    """Check optional FYERS WebSocket SDK availability without opening a broker socket."""
+    try:
+        from fyers_apiv3.FyersWebsocket import data_ws  # noqa: F401
+        sdk_available = True
+    except Exception:
+        sdk_available = False
+    return {
+        "provider": "fyers",
+        "sdk_available": sdk_available,
+        "connection_started": False,
+        "mode": "read-only",
+        "note": "This checks SDK import only; it does not authenticate or open a WebSocket.",
+    }
+
+
 @app.get("/market-data/stream/latest")
 def market_stream_latest(symbol: str | None = None):
     """Return latest normalized tick(s) received by this process, if any."""
