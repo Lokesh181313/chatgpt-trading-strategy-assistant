@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from unittest.mock import Mock, patch
 
 from fyers_client import FyersAPIError, FyersClient
-from fyers_provider import FyersProvider
+from fyers_provider import FyersProvider, normalize_fyers_historical_evidence
 from provider_factory import get_market_data_provider
 
 
@@ -79,6 +79,19 @@ class FyersClientTests(unittest.TestCase):
 
 
 class FyersProviderTests(unittest.TestCase):
+    def test_historical_evidence_validates_epoch_timestamps(self):
+        payload = {"s": "ok", "candles": [[1760000000, 1, 2, 0.5, 1.5, 10], [1760000300, 1.5, 2, 1, 1.8, 20]]}
+        evidence = normalize_fyers_historical_evidence(payload)
+        self.assertTrue(evidence["timestamps_verified"])
+        self.assertTrue(evidence["source_time"].endswith("+00:00"))
+        self.assertIn("not a freshness", evidence["timestamp_evidence"])
+
+    def test_historical_evidence_rejects_duplicate_or_out_of_order_timestamps(self):
+        payload = {"s": "ok", "candles": [[1760000300, 1, 2, 0.5, 1.5, 10], [1760000300, 1.5, 2, 1, 1.8, 20]]}
+        evidence = normalize_fyers_historical_evidence(payload)
+        self.assertFalse(evidence["timestamps_verified"])
+        self.assertIsNone(evidence["source_time"])
+
     def test_factory_returns_fyers_provider(self):
         self.assertIsInstance(get_market_data_provider("FYERS"), FyersProvider)
 
