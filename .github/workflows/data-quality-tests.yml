@@ -31,5 +31,6 @@ jobs:
           python -m unittest discover -s tests -p "test_universe_scanner.py" -v
           python -m unittest discover -s tests -p "test_scan_alerts.py" -v
           python -m unittest discover -s tests -p "test_notification_delivery.py" -v
+          python -m unittest discover -s tests -p "test_scan_coordinator.py" -v
           python -m unittest discover -s tests -p "test_fcm_dispatcher.py" -v
           python -m unittest discover -s tests -p "test_private_fcm_dispatcher.py" -v
