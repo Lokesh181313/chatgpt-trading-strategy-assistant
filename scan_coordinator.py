@@ -51,6 +51,7 @@ class ScanCoordinator:
                     attempts INTEGER NOT NULL DEFAULT 0,
                     status TEXT NOT NULL DEFAULT 'PENDING',
                     next_retry_at TEXT NOT NULL,
+                    lease_until TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     UNIQUE(scan_key, symbol)
@@ -58,6 +59,11 @@ class ScanCoordinator:
                 CREATE INDEX IF NOT EXISTS idx_scan_retry_due
                     ON scan_retry_queue(status, next_retry_at, id);
             """)
+            retry_columns = {
+                row["name"] for row in db.execute("PRAGMA table_info(scan_retry_queue)")
+            }
+            if "lease_until" not in retry_columns:
+                db.execute("ALTER TABLE scan_retry_queue ADD COLUMN lease_until TEXT")
             db.execute("""
                 DELETE FROM scan_history WHERE id NOT IN
                 (SELECT id FROM scan_history ORDER BY id DESC LIMIT ?)
@@ -201,6 +207,47 @@ class ScanCoordinator:
             db.commit()
         return {"queued": len(rows), "ignored_non_retryable": len(errors) - len(rows)}
 
+    def claim_due_retries(
+        self, scan_key: str, limit: int = 20, lease_seconds: int = 120,
+    ) -> list[dict]:
+        """Atomically lease due retries; expired claims become eligible again."""
+        if not 1 <= limit <= 500 or lease_seconds < 1:
+            raise ValueError("limit must be 1..500 and lease_seconds must be positive")
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat()
+        lease_until = datetime.fromtimestamp(
+            now_dt.timestamp() + lease_seconds, timezone.utc
+        ).isoformat()
+        with self._lock, self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute("""
+                SELECT id FROM scan_retry_queue
+                WHERE scan_key=? AND (
+                    (status='PENDING' AND next_retry_at<=?) OR
+                    (status='CLAIMED' AND lease_until IS NOT NULL AND lease_until<=?)
+                )
+                ORDER BY next_retry_at,id LIMIT ?
+            """, (scan_key, now, now, limit)).fetchall()
+            ids = [row["id"] for row in rows]
+            if ids:
+                placeholders = ",".join("?" for _ in ids)
+                db.execute(f"""
+                    UPDATE scan_retry_queue
+                    SET status='CLAIMED',lease_until=?,updated_at=?
+                    WHERE id IN ({placeholders})
+                """, (lease_until, now, *ids))
+            claimed = []
+            if ids:
+                placeholders = ",".join("?" for _ in ids)
+                claimed = [dict(row) for row in db.execute(f"""
+                    SELECT id,scan_key,symbol,error_category,error_message,
+                           attempts,status,next_retry_at,lease_until
+                    FROM scan_retry_queue WHERE id IN ({placeholders})
+                    ORDER BY next_retry_at,id
+                """, ids).fetchall()]
+            db.commit()
+        return claimed
+
     def due_retries(self, scan_key: str, limit: int = 50) -> list[dict]:
         """Return due retry metadata; callers must claim/complete before dispatch."""
         if not 1 <= limit <= 500:
@@ -209,7 +256,7 @@ class ScanCoordinator:
         with self._connect() as db:
             rows = db.execute("""
                 SELECT id,scan_key,symbol,error_category,error_message,
-                       attempts,status,next_retry_at
+                       attempts,status,next_retry_at,lease_until
                 FROM scan_retry_queue
                 WHERE scan_key=? AND status='PENDING' AND next_retry_at<=?
                 ORDER BY next_retry_at,id LIMIT ?
@@ -239,7 +286,7 @@ class ScanCoordinator:
                 return False
             db.execute("""
                 UPDATE scan_retry_queue
-                SET attempts=?,status=?,next_retry_at=?,updated_at=?
+                SET attempts=?,status=?,next_retry_at=?,updated_at=?,lease_until=NULL
                 WHERE id=?
             """, (
                 row["attempts"] + (0 if success or terminal else 1),
