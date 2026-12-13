@@ -28,3 +28,5 @@ jobs:
           python -m unittest discover -s tests -p "test_exchange_session_range.py" -v
           python -m unittest discover -s tests -p "test_historical_scanner_api.py" -v
           python -m unittest discover -s tests -p "test_fyers_provider.py" -v
+          python -m unittest discover -s tests -p "test_universe_scanner.py" -v
+          python -m unittest discover -s tests -p "test_scan_alerts.py" -v
