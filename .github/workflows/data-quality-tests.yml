@@ -1,0 +1,22 @@
+name: Data quality contract tests
+
+on:
+  push:
+    branches:
+      - data-quality-contract-foundation
+  pull_request:
+    branches:
+      - institutional-market-intelligence-foundation
+
+jobs:
+  data-quality-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run data quality contract tests
+        run: python -m unittest discover -s tests -p "test_data_quality.py" -v
