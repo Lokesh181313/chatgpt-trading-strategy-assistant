@@ -1,0 +1,271 @@
+{
+  "schema_version": "1.0.0",
+  "updated_at": "2026-12-13",
+  "product": "Indian Market Intelligence — Read-only",
+  "governing_rules": {
+    "selectivity_first": true,
+    "zero_qualified_setups": "NO TRADE TODAY",
+    "no_daily_trade_quota": true,
+    "broker_order_execution": false,
+    "groww_changes_without_explicit_approval": false,
+    "paid_services_without_explicit_approval": false,
+    "unknown_or_stale_required_data": "FAIL_CLOSED"
+  },
+  "status_legend": {
+    "DONE": "Implementation and acceptance evidence both exist.",
+    "PARTIAL": "Some implementation exists; one or more acceptance criteria remain unverified.",
+    "NOT_STARTED": "No demonstrated implementation.",
+    "BLOCKED": "Cannot safely proceed until a dependency, entitlement, source or approval is resolved."
+  },
+  "milestones": [
+    {
+      "id": "M0",
+      "name": "Project control and safety",
+      "status": "PARTIAL",
+      "acceptance": [
+        {
+          "id": "M0-01",
+          "requirement": "Canonical roadmap, project status, repository audit, architecture decisions, data-source register and changelog are maintained.",
+          "status": "DONE"
+        },
+        {
+          "id": "M0-02",
+          "requirement": "Machine-readable feature and acceptance matrix is committed.",
+          "status": "DONE"
+        },
+        {
+          "id": "M0-03",
+          "requirement": "Secrets absent from source code and logs; read-only boundary and Groww freeze verified.",
+          "status": "PARTIAL",
+          "evidence_needed": "Repeat automated secret scan and inspect all broker-facing routes."
+        },
+        {
+          "id": "M0-04",
+          "requirement": "CI test suite passes on the active branch head.",
+          "status": "BLOCKED",
+          "evidence_needed": "Fetch workflow run for branch head and confirm successful completion."
+        }
+      ]
+    },
+    {
+      "id": "M1",
+      "name": "Reliable data foundation",
+      "status": "PARTIAL",
+      "acceptance": [
+        {
+          "id": "M1-01",
+          "requirement": "FYERS authentication configuration and token storage status can be inspected without exposing secrets.",
+          "status": "PARTIAL",
+          "evidence_needed": "Recheck runtime /fyers/auth/status; configured token does not itself prove current authentication."
+        },
+        {
+          "id": "M1-02",
+          "requirement": "FYERS data entitlements and permitted API/stream capabilities are independently verified.",
+          "status": "BLOCKED",
+          "evidence_needed": "Document current account plan/entitlements and permitted limits; do not infer entitlement from successful REST response."
+        },
+        {
+          "id": "M1-03",
+          "requirement": "Instrument masters refresh and report source-level counts, status, timestamp and duplicate quarantine.",
+          "status": "PARTIAL",
+          "evidence_needed": "Refresh FYERS masters only; capture /instruments/status response and freshness."
+        },
+        {
+          "id": "M1-04",
+          "requirement": "NSE/BSE cash, index, futures and options coverage is measured by exchange, segment, instrument type, active status and expiry.",
+          "status": "NOT_STARTED",
+          "evidence_needed": "Build coverage report from refreshed FYERS masters; validate classification and counts."
+        },
+        {
+          "id": "M1-05",
+          "requirement": "Historical candle timestamps, timezone, interval, completeness and corporate-action treatment are validated.",
+          "status": "PARTIAL",
+          "evidence_needed": "Add timestamp semantics and stale/missing/outlier acceptance tests."
+        },
+        {
+          "id": "M1-06",
+          "requirement": "Common data-quality envelope is attached consistently without breaking existing APIs.",
+          "status": "PARTIAL",
+          "evidence_needed": "Provider, exchange, segment, symbol, source_time, received_time, freshness, entitlement, source_id and warnings."
+        },
+        {
+          "id": "M1-07",
+          "requirement": "Market calendar and holiday/session handling blocks false stale/live states.",
+          "status": "PARTIAL",
+          "evidence_needed": "Validate holiday, special session and early-close cases."
+        }
+      ]
+    },
+    {
+      "id": "M2",
+      "name": "Full instrument coverage",
+      "status": "PARTIAL",
+      "acceptance": [
+        {
+          "id": "M2-01",
+          "requirement": "Supported NSE/BSE cash and index universe coverage is enumerated and reconciled.",
+          "status": "NOT_STARTED"
+        },
+        {
+          "id": "M2-02",
+          "requirement": "Stock/index futures and options contracts include verified expiry, strike, option type, lot size and tradability.",
+          "status": "PARTIAL"
+        },
+        {
+          "id": "M2-03",
+          "requirement": "Mutual-fund scheme master, NAV, benchmark, portfolio and disclosure coverage is verified.",
+          "status": "NOT_STARTED"
+        }
+      ]
+    },
+    {
+      "id": "M3",
+      "name": "Market analytics",
+      "status": "PARTIAL",
+      "acceptance": [
+        {
+          "id": "M3-01",
+          "requirement": "Existing technical scanner calculations and candle inputs are tested.",
+          "status": "PARTIAL"
+        },
+        {
+          "id": "M3-02",
+          "requirement": "Market regime, breadth, sector relative strength and multi-timeframe confirmation are implemented.",
+          "status": "NOT_STARTED"
+        },
+        {
+          "id": "M3-03",
+          "requirement": "Futures/options participation, liquidity, spread and volatility checks are implemented.",
+          "status": "NOT_STARTED"
+        }
+      ]
+    },
+    {
+      "id": "M4",
+      "name": "News and event intelligence",
+      "status": "NOT_STARTED",
+      "acceptance": [
+        {
+          "id": "M4-01",
+          "requirement": "Permitted official and publisher sources, access terms and licensing are recorded.",
+          "status": "PARTIAL",
+          "evidence_needed": "Initial source register exists; actual source/API permissions and ingestion are not verified."
+        },
+        {
+          "id": "M4-02",
+          "requirement": "Timestamped ingestion, deduplication, revisions, entity mapping and event taxonomy work end to end.",
+          "status": "NOT_STARTED"
+        },
+        {
+          "id": "M4-03",
+          "requirement": "Every event is traceable to publisher, URL, publication time and first-seen time.",
+          "status": "NOT_STARTED"
+        }
+      ]
+    },
+    {
+      "id": "M5",
+      "name": "News-to-market impact",
+      "status": "NOT_STARTED",
+      "acceptance": [
+        {
+          "id": "M5-01",
+          "requirement": "Event windows join to trustworthy price, volume, volatility, sector and index observations.",
+          "status": "NOT_STARTED"
+        },
+        {
+          "id": "M5-02",
+          "requirement": "Event studies are replayable and distinguish correlation from causation.",
+          "status": "NOT_STARTED"
+        }
+      ]
+    },
+    {
+      "id": "M6",
+      "name": "Strategy and ranking",
+      "status": "PARTIAL",
+      "acceptance": [
+        {
+          "id": "M6-01",
+          "requirement": "Mandatory trade qualification gates enforce NO TRADE when any required gate fails or is unknown.",
+          "status": "PARTIAL",
+          "evidence_needed": "Implement deterministic gate engine and exhaustive tests."
+        },
+        {
+          "id": "M6-02",
+          "requirement": "Independent stock, futures, options and mutual-fund workflows use asset-specific criteria.",
+          "status": "NOT_STARTED"
+        },
+        {
+          "id": "M6-03",
+          "requirement": "No score is represented as win probability; recommendations explain evidence and invalidation.",
+          "status": "PARTIAL"
+        }
+      ]
+    },
+    {
+      "id": "M7",
+      "name": "Backtesting and paper trading",
+      "status": "PARTIAL",
+      "acceptance": [
+        {
+          "id": "M7-01",
+          "requirement": "Point-in-time backtesting avoids look-ahead and survivorship bias.",
+          "status": "PARTIAL"
+        },
+        {
+          "id": "M7-02",
+          "requirement": "Walk-forward and out-of-sample folds do not overlap and are chronologically correct.",
+          "status": "PARTIAL"
+        },
+        {
+          "id": "M7-03",
+          "requirement": "Realistic brokerage, taxes, spread, slippage, liquidity and options costs are modeled.",
+          "status": "NOT_STARTED"
+        },
+        {
+          "id": "M7-04",
+          "requirement": "Durable paper-trade ledger and performance report include expectancy, drawdown and confidence intervals.",
+          "status": "NOT_STARTED"
+        }
+      ]
+    },
+    {
+      "id": "M8",
+      "name": "Alerts and operations",
+      "status": "PARTIAL",
+      "acceptance": [
+        {
+          "id": "M8-01",
+          "requirement": "Private Android notification delivery is end-to-end tested and idempotent.",
+          "status": "PARTIAL"
+        },
+        {
+          "id": "M8-02",
+          "requirement": "Alerts are issued only when data freshness, evidence and risk gates pass.",
+          "status": "NOT_STARTED"
+        },
+        {
+          "id": "M8-03",
+          "requirement": "Durable scheduling, monitoring, backup/restore and restart recovery are proven within approved cost limits.",
+          "status": "NOT_STARTED"
+        }
+      ]
+    }
+  ],
+  "immediate_next_sequence": [
+    "Verify FYERS entitlements and API limits without starting a stream.",
+    "Refresh FYERS instrument masters only; record exact counts and source freshness.",
+    "Generate exchange/segment/type/active/expiry coverage report and inspect classification exceptions.",
+    "Add tests for empty/stale masters, missing entitlements, invalid timestamps, holiday sessions and symbol identity.",
+    "Implement a shared data-quality envelope and enforce fail-closed behaviour.",
+    "Only after M1 acceptance, authorize and run a live FYERS WebSocket test during an official exchange session."
+  ],
+  "runtime_guardrails": {
+    "render_plan": "Free",
+    "render_sleep_restart_risk": "Must be accounted for; no always-on monitoring claims.",
+    "fyers_stream": "STOPPED until official session and explicit user approval.",
+    "groww": "DO NOT TOUCH",
+    "trading_execution": "DISABLED"
+  }
+}
