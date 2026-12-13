@@ -640,9 +640,18 @@ def scan_next_universe_page(req: RotatingUniverseScannerRequest):
         private_notification_summary = private_notification_store.enqueue_alerts(
             alert_summary.get("created_alerts", [])
         )
+        cursor_advanced = scan_coordinator.commit_page(
+            key, page["offset"], page["next_offset"]
+        )
         result["rotation"] = {
             **page, "total_instruments": first_page["total"],
             "batch_size": page["limit"], "automatically_selected": True,
+            "cursor_advanced": cursor_advanced,
+            "cursor_note": (
+                "Page completed and cursor advanced."
+                if cursor_advanced else
+                "Cursor was changed by another scan; this page was not committed."
+            ),
         }
         result["scan_history"] = history
         alert_summary.pop("created_alerts", None)
