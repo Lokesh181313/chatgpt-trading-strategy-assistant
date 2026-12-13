@@ -16,16 +16,40 @@ class LiveStreamService:
 
     def _status_callback(self, provider):
         def update(status, message):
-            self._statuses[provider] = {"status": status, "message": message}
+            connected = status == "CONNECTED"
+            if status in {"DISCONNECTED", "STOPPED", "ERROR"}:
+                connected = False
+            self.store.set_provider_connection(provider, connected)
+            prior = self._statuses.get(provider, {})
+            self._statuses[provider] = {
+                **prior,
+                "status": status,
+                "message": message,
+                "socket_connected": connected,
+            }
         return update
 
     def _on_fyers_message(self, message):
+        if isinstance(message, str):
+            import json
+            try:
+                message = json.loads(message)
+            except (TypeError, ValueError):
+                return
+        if not isinstance(message, dict):
+            return
         symbol = message.get("symbol") or message.get("n") or message.get("name")
         if not symbol:
             return
         try:
             self.store.ingest(normalize_tick("fyers", symbol, message))
-        except ValueError:
+            current = self._statuses.get("fyers", {})
+            self._statuses["fyers"] = {
+                **current,
+                "first_tick_received": True,
+                "status": "FIRST_TICK_RECEIVED",
+            }
+        except (TypeError, ValueError):
             return
 
     def _on_groww_message(self, message, instruments):
@@ -71,8 +95,19 @@ class LiveStreamService:
             "status": "START_REQUESTED",
             "symbols_requested": len(symbols),
             "mode": mode,
+            "socket_connected": False,
+            "first_tick_received": False,
         }
-        adapter.start(symbols, mode=mode)
+        try:
+            adapter.start(symbols, mode=mode)
+        except Exception:
+            self._statuses["fyers"] = {
+                "status": "ERROR",
+                "socket_connected": False,
+                "first_tick_received": False,
+            }
+            self.store.set_provider_connection("fyers", False)
+            raise
         self._adapters["fyers"] = adapter
 
     def stop_fyers(self):
