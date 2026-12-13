@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import re
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -37,7 +38,7 @@ class PostgresScanCoordinator:
         # Safe, additive bootstrap. The same DDL is versioned in migrations/.
         statements = [
             
-            """CREATE TABLE IF NOT EXISTS app_private.scan_cursors (
+            """CREATE TABLE IF NOT EXISTS scan_cursors (
                 scan_key TEXT PRIMARY KEY,
                 next_offset BIGINT NOT NULL DEFAULT 0 CHECK (next_offset >= 0),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
