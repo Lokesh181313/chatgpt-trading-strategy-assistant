@@ -54,6 +54,38 @@ class UniverseScannerTests(unittest.TestCase):
         )
         get_provider.assert_called_once_with("fyers")
 
+
+    @patch("app.get_market_data_provider", return_value=FakeHistoryProvider())
+    @patch("app.instrument_master.list_instruments")
+    def test_exact_symbol_retry_filters_substring_candidates(self, list_instruments, get_provider):
+        exact = {
+            "symbol": "NSE:ABC-EQ", "provider": "fyers",
+            "exchange": "NSE", "instrument_type": "EQUITY",
+        }
+        similar = {
+            "symbol": "NSE:ABCD-EQ", "provider": "fyers",
+            "exchange": "NSE", "instrument_type": "EQUITY",
+        }
+        list_instruments.return_value = {
+            "provider": "fyers", "exchange": "NSE", "instrument_type": "EQUITY",
+            "total": 2, "offset": 0, "limit": 5000, "has_more": False,
+            "results": [exact, similar],
+        }
+        req = SimpleNamespace(
+            provider="fyers", exchange="NSE", instrument_type="EQUITY",
+            query=None, exact_symbol="NSE:ABC-EQ", offset=0, max_symbols=1,
+            start_time="2026-01-01", end_time="2026-01-10",
+            interval="5minute", segment="CASH", capital=100000,
+            risk_percent=.5, breakout_lookback=20, limit=20,
+        )
+        result = scan_instrument_universe(req)
+        self.assertEqual(result["requested"], 1)
+        self.assertEqual(result["universe"]["results"], [exact])
+        list_instruments.assert_called_once_with(
+            provider="fyers", exchange="NSE", instrument_type="EQUITY",
+            query="NSE:ABC-EQ", limit=5000, offset=0,
+        )
+
     @patch("app.get_market_data_provider")
     @patch("app.instrument_master.list_instruments")
     def test_transient_provider_failure_is_marked_retryable(self, list_instruments, get_provider):
