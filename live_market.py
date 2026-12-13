@@ -55,10 +55,13 @@ def normalize_tick(provider: str, symbol: str, payload: dict) -> MarketTick:
     if ltp <= 0:
         raise ValueError("last-traded price must be positive")
 
+    # FYERS SymbolUpdate uses epoch-second last_traded_time/exch_feed_time.
+    # Groww commonly supplies tsInMillis. Preserve UNKNOWN when none is present.
     raw_time = (
         payload.get("tsInMillis")
         or payload.get("timestamp")
         or payload.get("exch_feed_time")
+        or payload.get("last_traded_time")
         or payload.get("last_trade_time")
     )
     market_dt = _parse_timestamp(raw_time)
@@ -120,7 +123,6 @@ class LiveMarketStore:
                         "freshness": tick.freshness,
                         "requires_confirmation": True,
                     }
-                    # Avoid emitting the same threshold event on every tick.
                     if not any(
                         a["symbol"] == tick.symbol
                         and a["direction"] == alert["direction"]
@@ -151,7 +153,7 @@ class LiveMarketStore:
                     freshness = "UNKNOWN"
                 else:
                     freshness = (
-                        "FRESH" if (now - market_dt).total_seconds() <= 15
+                        "FRESH" if -5 <= (now - market_dt).total_seconds() <= 15
                         else "STALE"
                     )
                 symbols[symbol] = {
