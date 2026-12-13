@@ -144,6 +144,25 @@ class MainActivity : Activity() {
             setOnClickListener { registerCurrentDevice() }
         })
         root.addView(Button(this).apply {
+            text = "FYERS stream status"
+            setOnClickListener { loadStreamStatus() }
+        })
+        root.addView(Button(this).apply {
+            text = "Start FYERS read-only stream"
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Start FYERS market-data stream?")
+                    .setMessage("This connects read-only market data for NSE:RELIANCE-EQ. It does not place orders.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Start") { _, _ -> startFyersStream() }
+                    .show()
+            }
+        })
+        root.addView(Button(this).apply {
+            text = "Stop FYERS stream"
+            setOnClickListener { stopFyersStream() }
+        })
+        root.addView(Button(this).apply {
             text = "Sign out"
             setOnClickListener {
                 auth.signOut()
@@ -151,6 +170,94 @@ class MainActivity : Activity() {
             }
         })
         setContentView(root)
+    }
+
+    private fun loadStreamStatus() {
+        status.text = "Checking stream status…"
+        thread {
+            val result = try {
+                val connection = (URL("$backendBase/market-data/stream/status").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"; connectTimeout = 15000; readTimeout = 15000
+                }
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() } ?: ""
+                if (code in 200..299) Pair(true, body) else Pair(false, "HTTP $code")
+            } catch (_: Exception) {
+                Pair(false, "Could not reach the backend.")
+            }
+            runOnUiThread {
+                status.text = if (result.first) {
+                    try {
+                        val json = JSONObject(result.second)
+                        val providers = json.optJSONObject("providers")
+                        val fyers = providers?.optJSONObject("fyers")
+                        val store = json.optJSONObject("store")
+                        "FYERS: ${fyers?.optString("status", "UNKNOWN")}\n" +
+                            "Socket connected: ${store?.optBoolean("connected", false)}\n" +
+                            "First tick received: ${store?.optBoolean("first_tick_received", false)}\n" +
+                            "Symbols seen: ${store?.optInt("symbols_seen", 0)}"
+                    } catch (_: Exception) { "Could not read stream status." }
+                } else "Stream status unavailable: ${result.second}"
+            }
+        }
+    }
+
+    private fun startFyersStream() {
+        sendFyersStreamCommand(start = true)
+    }
+
+    private fun stopFyersStream() {
+        sendFyersStreamCommand(start = false)
+    }
+
+    private fun sendFyersStreamCommand(start: Boolean) {
+        val user = auth.currentUser
+        if (user == null) {
+            status.text = "Please sign in again before controlling the FYERS stream."
+            return
+        }
+        status.text = if (start) "Requesting FYERS read-only connection…" else "Requesting FYERS stream stop…"
+        user.getIdToken(false).addOnSuccessListener { tokenResult ->
+            val token = tokenResult.token
+            if (token.isNullOrBlank()) {
+                status.text = "Could not obtain a secure Firebase session. Please sign in again."
+                return@addOnSuccessListener
+            }
+            thread {
+                val result = try {
+                    val endpoint = if (start) "/market-data/stream/fyers/start" else "/market-data/stream/fyers/stop"
+                    val connection = (URL("$backendBase$endpoint").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"; connectTimeout = 15000; readTimeout = 20000
+                        setRequestProperty("Authorization", "Bearer $token")
+                        if (start) {
+                            doOutput = true
+                            setRequestProperty("Content-Type", "application/json")
+                        }
+                    }
+                    if (start) {
+                        val body = JSONObject()
+                            .put("symbols", org.json.JSONArray().put("NSE:RELIANCE-EQ"))
+                            .put("mode", "SymbolUpdate").toString()
+                        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    }
+                    val code = connection.responseCode
+                    val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                        ?.bufferedReader()?.use { it.readText() } ?: ""
+                    if (code in 200..299) Pair(true, response) else Pair(false, "HTTP $code")
+                } catch (_: Exception) {
+                    Pair(false, "Could not reach the backend.")
+                }
+                runOnUiThread {
+                    status.text = if (result.first) {
+                        if (start) "Start request accepted. This does not prove live ticks. Check FYERS stream status."
+                        else "FYERS stream stop request completed."
+                    } else "FYERS stream command failed: ${result.second}"
+                }
+            }
+        }.addOnFailureListener {
+            status.text = "Firebase session unavailable. Please sign in again."
+        }
     }
 
     private fun loadBackendSection(path: String, title: String) {
