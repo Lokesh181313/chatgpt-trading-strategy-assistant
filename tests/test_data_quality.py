@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 from data_quality import assess_historical_data_quality, validate_expected_candle_schedule
-from exchange_sessions import build_expected_candle_times, resolve_calendar_date, resolve_regular_session_windows
+from exchange_sessions import build_expected_candle_times, build_expected_candle_times_for_date, resolve_calendar_date, resolve_regular_session_windows
 
 
 class HistoricalDataQualityTests(unittest.TestCase):
@@ -117,6 +117,37 @@ class HistoricalDataQualityTests(unittest.TestCase):
         self.assertEqual(holiday["status"], "CLOSED")
         self.assertEqual(special["status"], "SPECIAL_SESSION")
         self.assertEqual(unknown["status"], "UNKNOWN")
+
+    def test_date_specific_calendar_schedule_requires_verified_trading_day_and_profile(self):
+        calendar_path = Path(__file__).resolve().parents[1] / "calendar_data" / "nse_2026.json"
+        calendar = json.loads(calendar_path.read_text(encoding="utf-8"))
+        unknown = build_expected_candle_times_for_date(
+            calendar=calendar, segment="NSE_CM", session_date="2026-12-14",
+            interval_minutes=5, trading_day_verified=False, profile="NON_CAS_EQUITY",
+        )
+        self.assertEqual(unknown["status"], "UNKNOWN")
+        regular = build_expected_candle_times_for_date(
+            calendar=calendar, segment="NSE_CM", session_date="2026-12-14",
+            interval_minutes=5, trading_day_verified=True, profile="NON_CAS_EQUITY",
+        )
+        self.assertEqual(regular["status"], "REGULAR_SESSION")
+        self.assertEqual(len(regular["expected_candle_times"]), 75)
+        holiday = build_expected_candle_times_for_date(
+            calendar=calendar, segment="NSE_CM", session_date="2026-12-25",
+            interval_minutes=5, trading_day_verified=True, profile="NON_CAS_EQUITY",
+        )
+        self.assertEqual(holiday["status"], "CLOSED")
+        muhurat_ambiguous = build_expected_candle_times_for_date(
+            calendar=calendar, segment="NSE_CM", session_date="2026-11-08",
+            interval_minutes=5, trading_day_verified=True,
+        )
+        self.assertEqual(muhurat_ambiguous["status"], "UNKNOWN")
+        muhurat_cas = build_expected_candle_times_for_date(
+            calendar=calendar, segment="NSE_CM", session_date="2026-11-08",
+            interval_minutes=5, trading_day_verified=True, security_group="CAS",
+        )
+        self.assertEqual(muhurat_cas["status"], "SPECIAL_SESSION")
+        self.assertEqual(len(muhurat_cas["expected_candle_times"]), 11)
 
     def test_build_expected_candle_starts_for_explicit_session_window(self):
         times = build_expected_candle_times(
