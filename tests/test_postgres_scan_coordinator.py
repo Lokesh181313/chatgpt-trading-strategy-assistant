@@ -76,8 +76,10 @@ class PostgresScanCoordinatorTests(unittest.TestCase):
         self.assertEqual(recovered[0]["status"], "CLAIMED")
 
     def test_history_is_bounded_and_restart_persistent(self):
-        for symbol in ["A", "B", "C", "D", "E", "F"]:
-            self.coordinator.record("key", [{"symbol": symbol}], [])
+        recorded = self.coordinator.record(
+            "key", [{"symbol": symbol} for symbol in ["A", "B", "C", "D", "E", "F"]], []
+        )
+        self.assertEqual(recorded["recorded"], 6)
         restarted = PostgresScanCoordinator(history_limit=3, database_url=DATABASE_URL, schema=DATABASE_SCHEMA)
         self.assertEqual(len(restarted.history(10)), 3)
         self.assertEqual(restarted.history(10)[0]["symbol"], "F")
