@@ -13,6 +13,23 @@ from pathlib import Path
 from threading import RLock
 
 
+def has_verified_alert_quality(alert: dict) -> bool:
+    """Return true only when persisted alert evidence satisfies the signal gate."""
+    if not isinstance(alert, dict):
+        return False
+    evidence = alert.get("evidence")
+    quality = evidence.get("data_quality") if isinstance(evidence, dict) else None
+    required_true = (
+        "signal_eligible", "entitlement_verified", "timestamps_valid",
+        "completed_candles", "gaps_valid", "ohlcv_valid", "range_valid",
+    )
+    return (
+        isinstance(quality, dict)
+        and quality.get("quality_status") == "VERIFIED"
+        and all(quality.get(key) is True for key in required_true)
+    )
+
+
 class ScanAlertStore:
     def __init__(self, database_path: str = "./data/scan_alerts.sqlite3",
                  retention_limit: int = 2000):
