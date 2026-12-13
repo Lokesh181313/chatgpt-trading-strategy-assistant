@@ -11,6 +11,22 @@ on:
 jobs:
   data-quality-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: scanstate_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d scanstate_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/scanstate_test
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -33,5 +49,6 @@ jobs:
           python -m unittest discover -s tests -p "test_scan_alerts.py" -v
           python -m unittest discover -s tests -p "test_notification_delivery.py" -v
           python -m unittest discover -s tests -p "test_scan_coordinator.py" -v
+          python -m unittest discover -s tests -p "test_postgres_scan_coordinator.py" -v
           python -m unittest discover -s tests -p "test_fcm_dispatcher.py" -v
           python -m unittest discover -s tests -p "test_private_fcm_dispatcher.py" -v
