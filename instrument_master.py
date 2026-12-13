@@ -13,6 +13,7 @@ import tempfile
 import sqlite3
 import urllib.request
 from dataclasses import asdict, dataclass
+from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
 from threading import RLock
@@ -241,8 +242,20 @@ class InstrumentMaster:
         connection.row_factory = sqlite3.Row
         return connection
 
+    @contextmanager
+    def _db(self):
+        connection = self._connect()
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
     def _init_db(self):
-        with self._connect() as db:
+        with self._db() as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS instruments (
                     source TEXT NOT NULL,
@@ -260,7 +273,7 @@ class InstrumentMaster:
             db.execute("CREATE INDEX IF NOT EXISTS idx_instruments_source_symbol ON instruments(source, symbol)")
 
     def _load_db_status(self):
-        with self._connect() as db:
+        with self._db() as db:
             for row in db.execute("SELECT source, status_json FROM instrument_source_status"):
                 try:
                     self._source_status[row["source"]] = json.loads(row["status_json"])
@@ -269,7 +282,7 @@ class InstrumentMaster:
 
     def _set_source_status(self, name: str, status: dict):
         self._source_status[name] = status
-        with self._connect() as db:
+        with self._db() as db:
             db.execute(
                 "INSERT INTO instrument_source_status(source,status_json) VALUES(?,?) "
                 "ON CONFLICT(source) DO UPDATE SET status_json=excluded.status_json",
@@ -325,7 +338,7 @@ class InstrumentMaster:
         for key in collisions:
             by_symbol.pop(key, None)
         if name.startswith("NSE_") or name.startswith("BSE_") or name.startswith("MCX_"):
-            with self._connect() as db:
+            with self._db() as db:
                 db.execute("DELETE FROM instruments WHERE source=?", (name,))
                 db.executemany(
                     "INSERT OR REPLACE INTO instruments(source,symbol,payload) VALUES(?,?,?)",
@@ -379,7 +392,7 @@ class InstrumentMaster:
                 count = 0
                 collisions = set()
                 with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                    with self._connect() as db:
+                    with self._db() as db:
                         db.execute("DROP TABLE IF EXISTS temp.fyers_stage")
                         db.execute("DROP TABLE IF EXISTS temp.fyers_collisions")
                         db.execute("CREATE TEMP TABLE fyers_stage(symbol TEXT PRIMARY KEY, payload TEXT NOT NULL)")
@@ -440,7 +453,7 @@ class InstrumentMaster:
         return self.status()
 
     def _source_count(self, name: str) -> int:
-        with self._connect() as db:
+        with self._db() as db:
             return db.execute("SELECT COUNT(*) FROM instruments WHERE source=?", (name,)).fetchone()[0]
 
     def status(self):
@@ -464,7 +477,7 @@ class InstrumentMaster:
         for name in FYERS_MASTERS:
             if provider and provider.lower() != "fyers":
                 continue
-            with self._connect() as db:
+            with self._db() as db:
                 cursor = db.execute("SELECT payload FROM instruments WHERE source=?", (name,))
                 while True:
                     rows = cursor.fetchmany(250)
