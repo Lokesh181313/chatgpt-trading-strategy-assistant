@@ -6,6 +6,8 @@ are configured. Messages contain historical review alerts, never trade orders.
 """
 from __future__ import annotations
 
+from scan_alerts import has_verified_alert_quality
+
 import json
 import os
 import re
@@ -62,6 +64,8 @@ class FCMTopicDispatcher:
         alert = self.alert_store.get_alert_by_fingerprint(payload["alert_fingerprint"])
         if alert is None:
             raise ValueError("Referenced scan alert no longer exists")
+        if not has_verified_alert_quality(alert):
+            raise ValueError("Alert data quality is not verified; notification was blocked")
 
         if self.credentials_factory is None:
             from google.oauth2 import service_account
