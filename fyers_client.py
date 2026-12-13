@@ -67,7 +67,14 @@ class FyersClient:
                 raw_error = exc.read(4096).decode("utf-8", errors="replace")
                 error_payload = json.loads(raw_error)
                 if isinstance(error_payload, dict):
-                    code = error_payload.get("code")
+                    # Include only known diagnostic fields and field names. Do not echo
+                    # arbitrary upstream values, which could contain sensitive data.
+                    safe_fields = ("s", "code", "message", "error", "error_code",
+                                   "error_description", "msg", "status", "status_code")
+                    present = [key for key in safe_fields if key in error_payload]
+                    if present:
+                        detail += " FYERS fields=" + ",".join(present) + "."
+                    code = error_payload.get("code", error_payload.get("error_code"))
                     message = (
                         error_payload.get("message")
                         or error_payload.get("error_description")
@@ -76,6 +83,8 @@ class FyersClient:
                     )
                     if code is not None:
                         detail += f" FYERS code={str(code)[:40]}."
+                    elif "s" in error_payload:
+                        detail += f" FYERS status={str(error_payload['s'])[:30]}."
                     if isinstance(message, str):
                         message = " ".join(message.split())[:200]
                         import re
@@ -89,9 +98,8 @@ class FyersClient:
                         )
                         if message:
                             detail += f" Message: {message}"
-                    elif code is None:
-                        # Some gateway responses contain no JSON error fields.
-                        detail += " FYERS returned a structured error without a message."
+                    else:
+                        detail += " FYERS response did not contain a recognized message field."
                 else:
                     detail += " FYERS returned a non-JSON error response."
             except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
