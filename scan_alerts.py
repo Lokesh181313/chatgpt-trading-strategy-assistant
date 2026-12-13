@@ -18,7 +18,9 @@ def has_verified_alert_quality(alert: dict) -> bool:
     if not isinstance(alert, dict):
         return False
     evidence = alert.get("evidence")
-    quality = evidence.get("data_quality") if isinstance(evidence, dict) else None
+    quality = alert.get("data_quality")
+    if not isinstance(quality, dict) and isinstance(evidence, dict):
+        quality = evidence.get("data_quality")
     required_true = (
         "signal_eligible", "entitlement_verified", "timestamps_valid",
         "completed_candles", "gaps_valid", "ohlcv_valid", "range_valid",
