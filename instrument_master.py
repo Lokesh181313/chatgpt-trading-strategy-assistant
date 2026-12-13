@@ -391,20 +391,24 @@ class InstrumentMaster:
                             if item is None:
                                 continue
                             payload = json.dumps(item.to_dict(), separators=(",", ":"))
-                            inserted = db.execute(
-                                "INSERT OR IGNORE INTO fyers_stage(symbol,payload) VALUES(?,?)",
-                                (item.symbol, payload),
-                            ).rowcount
-                            if not inserted:
-                                prior = db.execute(
-                                    "SELECT payload FROM fyers_stage WHERE symbol=?", (item.symbol,)
-                                ).fetchone()
-                                if prior and prior["payload"] != payload:
-                                    db.execute("DELETE FROM fyers_stage WHERE symbol=?", (item.symbol,))
-                                    db.execute(
-                                        "INSERT OR IGNORE INTO fyers_collisions(symbol) VALUES(?)",
-                                        (item.symbol,),
-                                    )
+                            already_quarantined = db.execute(
+                                "SELECT 1 FROM fyers_collisions WHERE symbol=?", (item.symbol,)
+                            ).fetchone()
+                            if not already_quarantined:
+                                inserted = db.execute(
+                                    "INSERT OR IGNORE INTO fyers_stage(symbol,payload) VALUES(?,?)",
+                                    (item.symbol, payload),
+                                ).rowcount
+                                if not inserted:
+                                    prior = db.execute(
+                                        "SELECT payload FROM fyers_stage WHERE symbol=?", (item.symbol,)
+                                    ).fetchone()
+                                    if prior and prior["payload"] != payload:
+                                        db.execute("DELETE FROM fyers_stage WHERE symbol=?", (item.symbol,))
+                                        db.execute(
+                                            "INSERT OR IGNORE INTO fyers_collisions(symbol) VALUES(?)",
+                                            (item.symbol,),
+                                        )
                             count += 1
                         valid_count = db.execute("SELECT COUNT(*) FROM fyers_stage").fetchone()[0]
                         collision_count = db.execute("SELECT COUNT(*) FROM fyers_collisions").fetchone()[0]
@@ -461,9 +465,13 @@ class InstrumentMaster:
             if provider and provider.lower() != "fyers":
                 continue
             with self._connect() as db:
-                rows = db.execute("SELECT payload FROM instruments WHERE source=?", (name,)).fetchall()
-            for row in rows:
-                yield Instrument(**json.loads(row["payload"]))
+                cursor = db.execute("SELECT payload FROM instruments WHERE source=?", (name,))
+                while True:
+                    rows = cursor.fetchmany(250)
+                    if not rows:
+                        break
+                    for row in rows:
+                        yield Instrument(**json.loads(row["payload"]))
         if provider is None or provider.lower() == "groww":
             for records in self._records.values():
                 yield from records.values()
