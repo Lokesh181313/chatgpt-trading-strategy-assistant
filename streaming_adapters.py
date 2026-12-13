@@ -21,10 +21,18 @@ class FyersDataStream:
 
     def start(self, symbols: list[str], mode: str = "SymbolUpdate"):
         client_id = os.getenv("FYERS_CLIENT_ID")
-        token = os.getenv("FYERS_ACCESS_TOKEN")
+        try:
+            # Use the same encrypted Neon/SQLite token store as REST requests.
+            # get_access_token returns the decrypted token to backend code only.
+            from fyers_auth import get_access_token
+            token = get_access_token()
+        except Exception as exc:
+            raise StreamingConfigurationError(
+                "Could not load the stored FYERS access token."
+            ) from exc
         if not client_id or not token:
             raise StreamingConfigurationError(
-                "FYERS_CLIENT_ID and FYERS_ACCESS_TOKEN are required."
+                "FYERS_CLIENT_ID and a stored FYERS access token are required."
             )
         max_symbols = int(os.getenv("FYERS_MAX_SYMBOLS", "100"))
         if max_symbols not in {100, 5000}:
