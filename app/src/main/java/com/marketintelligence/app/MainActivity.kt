@@ -39,17 +39,97 @@ class MainActivity : Activity() {
         auth.currentUser?.let { registerCurrentDevice() }
     }
 
+    private var currentScreen = "login"
+
     private fun newRoot() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(40, 48, 40, 32)
+        setPadding(20, 18, 20, 24)
+        setBackgroundColor(android.graphics.Color.rgb(246, 248, 251))
+    }
+
+    private fun setScrollableContent(content: LinearLayout) {
+        setContentView(android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        })
     }
 
     private fun addText(parent: LinearLayout, value: String, size: Float = 14f) {
         parent.addView(TextView(this).apply {
             text = value
             textSize = size
+            setTextColor(android.graphics.Color.rgb(35, 45, 60))
             setPadding(0, 8, 0, 8)
         })
+    }
+
+    private fun addActionCard(parent: LinearLayout, title: String, subtitle: String, action: () -> Unit) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 16, 18, 16)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.WHITE)
+                cornerRadius = 18f
+                setStroke(1, android.graphics.Color.rgb(225, 231, 239))
+            }
+            isClickable = true
+            isFocusable = true
+            elevation = 2f
+            setOnClickListener { action() }
+        }
+        card.addView(TextView(this).apply {
+            text = title
+            textSize = 17f
+            setTextColor(android.graphics.Color.rgb(25, 42, 65))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        card.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 13f
+            setTextColor(android.graphics.Color.rgb(100, 112, 128))
+            setPadding(0, 5, 0, 0)
+        })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+    }
+
+    private fun showDetailScreen(title: String, loadingMessage: String = "Loading…") {
+        currentScreen = "detail"
+        root = newRoot()
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        top.addView(Button(this).apply { text = "‹ Back"; setOnClickListener { showDashboard("Dashboard") } })
+        top.addView(TextView(this).apply {
+            text = title
+            textSize = 20f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(android.graphics.Color.rgb(25, 42, 65))
+            setPadding(12, 8, 0, 8)
+        })
+        root.addView(top)
+        status = TextView(this).apply {
+            text = loadingMessage
+            textSize = 15f
+            setTextColor(android.graphics.Color.rgb(55, 68, 84))
+            setPadding(16, 18, 16, 18)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.WHITE)
+                cornerRadius = 16f
+                setStroke(1, android.graphics.Color.rgb(225, 231, 239))
+            }
+        }
+        root.addView(status, LinearLayout.LayoutParams(-1, -2))
+        setScrollableContent(root)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (currentScreen == "detail" && auth.currentUser != null) showDashboard("Dashboard")
+        else if (currentScreen == "dashboard") {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Exit Market Intelligence?")
+                .setMessage("You can return to the app by opening it again.")
+                .setNegativeButton("Stay", null)
+                .setPositiveButton("Exit") { _, _ -> finish() }.show()
+        } else super.onBackPressed()
     }
 
     private fun showLogin() {
@@ -122,66 +202,54 @@ class MainActivity : Activity() {
     }
 
     private fun showDashboard(message: String) {
+        currentScreen = "dashboard"
         root = newRoot()
-        addText(root, "Market Intelligence", 26f)
-        addText(root, "Private device alerts are enabled for this phone.", 15f)
-        addText(root, message)
-        status = TextView(this).apply {
-            text = "Choose a section to load the latest saved scan records and technical alerts."
-            textSize = 14f
+        addText(root, "MARKET INTELLIGENCE", 25f)
+        addText(root, "Your read-only market workspace", 14f)
+        val notice = TextView(this).apply {
+            text = "PRIVATE DEVICE ALERTS ENABLED\\n$message"
+            textSize = 13f
+            setTextColor(android.graphics.Color.rgb(45, 92, 73))
+            setPadding(14, 12, 14, 12)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.rgb(230, 245, 238))
+                cornerRadius = 14f
+            }
         }
-        root.addView(status)
-        root.addView(Button(this).apply {
-            text = "Live market dashboard"
-            setOnClickListener { loadLiveMarketDashboard() }
-        })
-        root.addView(Button(this).apply {
-            text = "Futures & options chain"
-            setOnClickListener { loadFyersOptionChain() }
-        })
-        root.addView(Button(this).apply {
-            text = "Market scanner history"
-            setOnClickListener { loadBackendSection("/scanner/history?limit=50", "Scanner history") }
-        })
-        root.addView(Button(this).apply {
-            text = "Technical scan alerts"
-            setOnClickListener { loadBackendSection("/scanner/alerts?limit=50", "Technical scan alerts") }
-        })
-        root.addView(Button(this).apply {
-            text = "Refresh device registration"
-            setOnClickListener { registerCurrentDevice() }
-        })
-        root.addView(Button(this).apply {
-            text = "FYERS stream status"
-            setOnClickListener { loadStreamStatus() }
-        })
-        root.addView(Button(this).apply {
-            text = "Start FYERS read-only stream"
-            setOnClickListener {
-                android.app.AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Start FYERS market-data stream?")
-                    .setMessage("This connects read-only market data for NSE:RELIANCE-EQ. It does not place orders.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Start") { _, _ -> startFyersStream() }
-                    .show()
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "Stop FYERS stream"
-            setOnClickListener { stopFyersStream() }
-        })
-        root.addView(Button(this).apply {
-            text = "Sign out"
-            setOnClickListener {
-                auth.signOut()
-                showLogin()
-            }
-        })
-        setContentView(root)
+        root.addView(notice)
+        addText(root, "MARKET", 12f)
+        addActionCard(root, "Live market", "NIFTY, BANK NIFTY and selected NSE stocks", ::loadLiveMarketDashboard)
+        addActionCard(root, "Futures & options", "NIFTY option chain, CE/PE, expiry, OI and Greeks", ::loadFyersOptionChain)
+        addText(root, "SCANNERS & ALERTS", 12f)
+        addActionCard(root, "Market scanner history", "Review saved scanner results") {
+            showDetailScreen("Scanner history")
+            loadBackendSection("/scanner/history?limit=50", "Scanner history")
+        }
+        addActionCard(root, "Technical scan alerts", "Review historical technical alerts") {
+            showDetailScreen("Technical alerts")
+            loadBackendSection("/scanner/alerts?limit=50", "Technical scan alerts")
+        }
+        addText(root, "FYERS CONNECTION", 12f)
+        addActionCard(root, "Stream status", "Check connection and received market ticks", ::loadStreamStatus)
+        addActionCard(root, "Start read-only stream", "Connect market data only — no orders") {
+            android.app.AlertDialog.Builder(this@MainActivity)
+                .setTitle("Start FYERS market-data stream?")
+                .setMessage("Connect read-only market data for NSE:RELIANCE-EQ? This does not place orders. Start only during an open market session.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Start") { _, _ -> startFyersStream() }.show()
+        }
+        addActionCard(root, "Stop FYERS stream", "Disconnect the market-data stream", ::stopFyersStream)
+        addActionCard(root, "Refresh device registration", "Refresh private notification registration", ::registerCurrentDevice)
+        addActionCard(root, "Sign out", "Sign out of this device") {
+            auth.signOut()
+            currentScreen = "login"
+            showLogin()
+        }
+        setScrollableContent(root)
     }
 
     private fun loadLiveMarketDashboard() {
-        status.text = "Loading FYERS market quotes…"
+        showDetailScreen("Live market", "Fetching FYERS quote snapshot…")
         thread {
             val symbols = listOf(
                 "NSE:NIFTY50-INDEX",
@@ -249,7 +317,7 @@ class MainActivity : Activity() {
     }
 
     private fun loadFyersOptionChain() {
-        status.text = "Loading FYERS NIFTY option chain…"
+        showDetailScreen("NIFTY options chain", "Fetching option chain and Greeks…")
         thread {
             val result = try {
                 val connection = (URL("$backendBase/market-data/fyers/option-chain").openConnection() as HttpURLConnection).apply {
@@ -321,7 +389,7 @@ class MainActivity : Activity() {
     }
 
     private fun loadStreamStatus() {
-        status.text = "Checking stream status…"
+        showDetailScreen("FYERS stream status", "Checking connection status…")
         thread {
             val result = try {
                 val connection = (URL("$backendBase/market-data/stream/status").openConnection() as HttpURLConnection).apply {
