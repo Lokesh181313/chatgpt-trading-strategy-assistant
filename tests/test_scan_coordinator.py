@@ -61,6 +61,28 @@ class ScanCoordinatorTests(unittest.TestCase):
         ))
         self.assertEqual(self.coordinator.reserve_page(key, 12, 5)["offset"], 5)
 
+    def test_cursor_rebases_when_universe_shrinks(self):
+        key = self.coordinator.key("fyers", "NSE", "EQUITY", None)
+        original = self.coordinator.reserve_page(key, 12, 5)
+        self.assertTrue(self.coordinator.commit_page(
+            key, original["offset"], original["next_offset"],
+            expected_cursor=original["expected_cursor"],
+        ))
+        second = self.coordinator.reserve_page(key, 12, 5)
+        self.assertTrue(self.coordinator.commit_page(
+            key, second["offset"], second["next_offset"],
+            expected_cursor=second["expected_cursor"],
+        ))
+        # Durable cursor is 10; with only 8 instruments it safely rebases to 2.
+        rebased = self.coordinator.reserve_page(key, 8, 3)
+        self.assertEqual(rebased["offset"], 2)
+        self.assertEqual(rebased["expected_cursor"], 10)
+        self.assertTrue(self.coordinator.commit_page(
+            key, rebased["offset"], rebased["next_offset"],
+            expected_cursor=rebased["expected_cursor"],
+        ))
+        self.assertEqual(self.coordinator.reserve_page(key, 8, 3)["offset"], 5)
+
     def test_scan_history_suppresses_duplicate_symbols(self):
         result = self.coordinator.record("key", [
             {"symbol": "ABC", "action": "BUY_WATCH", "confluence_score": 80},
