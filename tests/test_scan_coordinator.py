@@ -100,6 +100,51 @@ class ScanCoordinatorTests(unittest.TestCase):
         self.assertEqual(len(restarted.history(10)), 3)
         self.assertEqual(restarted.history(10)[0]["symbol"], "F")
 
+
+    def test_retry_queue_persists_retryable_errors_and_ignores_permanent(self):
+        key = self.coordinator.key("fyers", "NSE", "EQUITY", None)
+        queued = self.coordinator.enqueue_retries(key, [
+            {"symbol": "NSE:AAA-EQ", "retryable": True,
+             "error_category": "transient_provider_failure", "error": "HTTP 503"},
+            {"symbol": "NSE:BBB-EQ", "retryable": False,
+             "error_category": "data_quality_rejection", "error": "Unverified data"},
+        ], retry_delay_seconds=0)
+        self.assertEqual(queued, {"queued": 1, "ignored_non_retryable": 1})
+        restarted = ScanCoordinator(database_path=self.db)
+        due = restarted.due_retries(key)
+        self.assertEqual(len(due), 1)
+        self.assertEqual(due[0]["symbol"], "NSE:AAA-EQ")
+        self.assertEqual(due[0]["status"], "PENDING")
+        self.assertEqual(restarted.retry_queue_status(key)["pending"], 1)
+
+    def test_retry_queue_can_resolve_or_terminally_fail_items(self):
+        key = self.coordinator.key("fyers", "NSE", "EQUITY", None)
+        self.coordinator.enqueue_retries(key, [
+            {"symbol": "NSE:AAA-EQ", "retryable": True, "error": "timeout"},
+            {"symbol": "NSE:BBB-EQ", "retryable": True, "error": "timeout"},
+        ], retry_delay_seconds=0)
+        due = self.coordinator.due_retries(key)
+        by_symbol = {item["symbol"]: item for item in due}
+        self.assertTrue(self.coordinator.finish_retry(by_symbol["NSE:AAA-EQ"]["id"], success=True))
+        self.assertTrue(self.coordinator.finish_retry(
+            by_symbol["NSE:BBB-EQ"]["id"], success=False, terminal=True
+        ))
+        status = self.coordinator.retry_queue_status(key)
+        self.assertEqual(status, {"pending": 0, "resolved": 1, "failed_terminal": 1})
+
+    def test_retry_queue_reschedules_nonterminal_failure(self):
+        key = self.coordinator.key("fyers", "NSE", "EQUITY", None)
+        self.coordinator.enqueue_retries(key, [
+            {"symbol": "NSE:AAA-EQ", "retryable": True, "error": "timeout"},
+        ], retry_delay_seconds=0)
+        retry = self.coordinator.due_retries(key)[0]
+        self.assertTrue(self.coordinator.finish_retry(
+            retry["id"], success=False, retry_delay_seconds=0
+        ))
+        again = self.coordinator.due_retries(key)[0]
+        self.assertEqual(again["attempts"], 1)
+        self.assertEqual(again["status"], "PENDING")
+
     def test_empty_universe_does_not_advance_cursor(self):
         key = self.coordinator.key("groww", "NSE", "EQUITY", None)
         self.coordinator.reserve_page(key, 0, 5)
