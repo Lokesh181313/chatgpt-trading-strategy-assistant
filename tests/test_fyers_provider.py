@@ -90,12 +90,48 @@ class FyersProviderTests(unittest.TestCase):
         self.assertEqual(result.provider, "fyers")
         self.assertEqual(result.data_type, "QUOTE_SNAPSHOT")
         self.assertEqual(result.payload, {"s": "ok", "d": []})
+        self.assertFalse(result.normalized["quote_access_confirmed"])
+        self.assertEqual(result.normalized["freshness"], "UNKNOWN")
 
     def test_ohlc_uses_quote_snapshot_with_ohlc_fields(self):
         client = Mock()
         client.get_quotes.return_value = {"s": "ok", "d": []}
         result = FyersProvider(client=client).get_ohlc(["NSE:SBIN-EQ"])
         self.assertEqual(result.data_type, "OHLC_QUOTE_SNAPSHOT")
+
+    def test_provider_normalizes_quote_fields_without_claiming_freshness(self):
+        client = Mock()
+        client.get_quotes.return_value = {
+            "s": "ok", "code": 200,
+            "d": [{
+                "n": "NSE:RELIANCE-EQ", "s": "ok",
+                "v": {
+                    "lp": 1284.7, "ch": 5.9, "chp": 0.46,
+                    "open_price": 1274, "high_price": 1291,
+                    "low_price": 1269, "prev_close_price": 1278.8,
+                    "bid": 0, "ask": 1284.7, "volume": 13572546,
+                    "tt": "1797120000",
+                },
+            }],
+        }
+        result = FyersProvider(client=client).get_ltp(["NSE:RELIANCE-EQ"])
+        self.assertEqual(result.normalized["quotes"][0]["last_price"], 1284.7)
+        self.assertEqual(result.normalized["quotes"][0]["change_percent"], 0.46)
+        self.assertEqual(result.normalized["quotes"][0]["volume"], 13572546)
+        self.assertTrue(result.normalized["quote_access_confirmed"])
+        self.assertEqual(result.normalized["freshness"], "UNKNOWN")
+        self.assertIsNone(result.market_timestamp)
+
+    def test_provider_keeps_per_symbol_errors_visible(self):
+        client = Mock()
+        client.get_quotes.return_value = {
+            "s": "ok",
+            "d": [{"n": "NSE:BAD", "s": "error", "v": {"errmsg": "Invalid symbol"}}],
+        }
+        result = FyersProvider(client=client).get_ltp(["NSE:BAD"])
+        self.assertFalse(result.normalized["quote_access_confirmed"])
+        self.assertEqual(result.normalized["failed_symbols"], 1)
+        self.assertEqual(result.normalized["quotes"][0]["status"], "error")
 
 
 if __name__ == "__main__":
