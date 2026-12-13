@@ -19,6 +19,18 @@ class LiveMarketTests(unittest.TestCase):
         self.assertEqual(tick.ltp, 700)
         self.assertEqual(tick.freshness, "FRESH")
 
+
+    def test_normalizes_fyers_last_traded_time_epoch_seconds(self):
+        now_seconds = int(datetime.now(timezone.utc).timestamp())
+        tick = normalize_tick(
+            "fyers",
+            "NSE:RELIANCE-EQ",
+            {"ltp": 1284.7, "last_traded_time": now_seconds},
+        )
+        self.assertEqual(tick.ltp, 1284.7)
+        self.assertEqual(tick.freshness, "FRESH")
+        self.assertIsNotNone(tick.market_time)
+
     def test_missing_timestamp_is_unknown_not_live(self):
         tick = normalize_tick("fyers", "NSE:SBIN-EQ", {"lp": 700})
         self.assertEqual(tick.freshness, "UNKNOWN")
