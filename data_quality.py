@@ -56,6 +56,7 @@ def assess_historical_data_quality(
     timestamps_verified: bool,
     completed_candles: bool,
     gaps_valid: bool,
+    expected_candle_times: Sequence[str] | None = None,
     start_time: str | None = None,
     end_time: str | None = None,
     minimum_candles: int = 55,
@@ -85,6 +86,17 @@ def assess_historical_data_quality(
         reasons.append("entitlement_unverified")
     if not completed_candles:
         reasons.append("candle_completion_unverified")
+    if expected_candle_times is not None:
+        observed = [candle.get("time") for candle in candles if isinstance(candle, dict)]
+        schedule_check = validate_expected_candle_schedule(
+            observed_candle_times=observed,
+            expected_candle_times=expected_candle_times,
+        )
+        gaps_valid = schedule_check["verified"] and schedule_check["valid"]
+        if not schedule_check["verified"]:
+            reasons.append("expected_candle_schedule_unverified")
+        elif not schedule_check["valid"]:
+            reasons.append("candle_schedule_mismatch")
     if not gaps_valid:
         reasons.append("candle_gaps_unverified")
 
