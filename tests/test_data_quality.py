@@ -43,6 +43,24 @@ class HistoricalDataQualityTests(unittest.TestCase):
         self.assertEqual(result.candle_count, 60)
         self.assertEqual(result.rejection_reasons, ())
 
+    def test_quality_assessment_uses_explicit_expected_schedule(self):
+        expected = [item["time"] for item in self.candles]
+        result = assess_historical_data_quality(**dict(
+            self.kwargs, gaps_valid=False, expected_candle_times=expected
+        ))
+        self.assertTrue(result.gaps_valid)
+        self.assertTrue(result.signal_eligible)
+
+    def test_quality_assessment_rejects_schedule_gap(self):
+        expected = [item["time"] for item in self.candles]
+        expected.pop(10)
+        result = assess_historical_data_quality(**dict(
+            self.kwargs, gaps_valid=False, expected_candle_times=expected
+        ))
+        self.assertFalse(result.gaps_valid)
+        self.assertFalse(result.signal_eligible)
+        self.assertIn("candle_schedule_mismatch", result.rejection_reasons)
+
     def test_default_or_unverified_entitlement_fails_closed(self):
         kwargs = dict(self.kwargs, entitlement_verified=False)
         result = assess_historical_data_quality(**kwargs)
