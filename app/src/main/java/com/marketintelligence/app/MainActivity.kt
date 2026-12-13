@@ -132,6 +132,10 @@ class MainActivity : Activity() {
         }
         root.addView(status)
         root.addView(Button(this).apply {
+            text = "Live market dashboard"
+            setOnClickListener { loadLiveMarketDashboard() }
+        })
+        root.addView(Button(this).apply {
             text = "Market scanner history"
             setOnClickListener { loadBackendSection("/scanner/history?limit=50", "Scanner history") }
         })
@@ -170,6 +174,74 @@ class MainActivity : Activity() {
             }
         })
         setContentView(root)
+    }
+
+    private fun loadLiveMarketDashboard() {
+        status.text = "Loading FYERS market quotes…"
+        thread {
+            val symbols = listOf(
+                "NSE:NIFTY50-INDEX",
+                "NSE:NIFTYBANK-INDEX",
+                "NSE:RELIANCE-EQ",
+                "NSE:HDFCBANK-EQ",
+                "NSE:SBIN-EQ",
+                "NSE:TCS-EQ",
+                "NSE:INFY-EQ"
+            )
+            val result = try {
+                val connection = (URL("$backendBase/market-data/fyers/ltp").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                val body = JSONObject()
+                    .put("symbols", org.json.JSONArray(symbols))
+                    .put("segment", "CASH").toString()
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() } ?: ""
+                if (code in 200..299) Pair(true, response) else Pair(false, "HTTP $code")
+            } catch (_: Exception) {
+                Pair(false, "Could not reach FYERS market-data API.")
+            }
+            runOnUiThread {
+                status.text = if (result.first) formatLiveMarketDashboard(result.second)
+                    else "Live market dashboard unavailable: ${result.second}"
+            }
+        }
+    }
+
+    private fun formatLiveMarketDashboard(body: String): String {
+        return try {
+            val json = JSONObject(body)
+            val normalized = json.optJSONObject("normalized")
+            val quotes = normalized?.optJSONArray("quotes")
+            val output = StringBuilder()
+            output.append("FYERS MARKET DASHBOARD\\n")
+            output.append("Quote snapshot received: ${json.optString("received_at", "N/A")}\\n")
+            output.append("Freshness: ${normalized?.optString("freshness", "UNKNOWN")}\\n")
+            output.append("Note: Quote API does not provide a verified last-trade timestamp.\\n\\n")
+            if (quotes == null || quotes.length() == 0) {
+                output.append("No quote rows returned. Check symbol availability and FYERS permissions.")
+            } else {
+                for (i in 0 until quotes.length()) {
+                    val item = quotes.optJSONObject(i) ?: continue
+                    output.append("${item.optString("symbol", "Unknown")}\\n")
+                    output.append("LTP: ${item.opt("last_price") ?: "N/A"}")
+                    output.append(" | Change: ${item.opt("change_percent") ?: "N/A"}%\\n")
+                    output.append("Open: ${item.opt("open") ?: "N/A"}")
+                    output.append("  High: ${item.opt("high") ?: "N/A"}")
+                    output.append("  Low: ${item.opt("low") ?: "N/A"}\\n")
+                    output.append("Volume: ${item.opt("volume") ?: "N/A"}\\n\\n")
+                }
+            }
+            output.toString()
+        } catch (_: Exception) {
+            "Could not read FYERS quote response. Please retry."
+        }
     }
 
     private fun loadStreamStatus() {
