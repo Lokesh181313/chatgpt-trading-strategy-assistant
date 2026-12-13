@@ -11,7 +11,7 @@ Feature status and milestone acceptance criteria are maintained in [`docs/FEATUR
 
 ## Overall status
 
-**Foundation in progress. Full institutional market-intelligence product is NOT complete. Repository audit recorded in REPOSITORY_AUDIT.md. Machine-readable acceptance matrix added in commit `bd874d82a23ce314aefe6103d3a0496385ca0d6e`.**
+**Foundation in progress. Full institutional market-intelligence product is NOT complete. FYERS instrument-master ingestion was changed to incremental JSON parsing and SQLite-backed storage; CI passed and the change is deployed. Runtime refresh/coverage is still unverified.**
 
 ## Milestones
 
