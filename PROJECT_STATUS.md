@@ -7,21 +7,21 @@ Active branch: institutional-market-intelligence-foundation
 
 ## Overall status
 
-**Foundation in progress. Full institutional market-intelligence product is NOT complete.**
+**Foundation in progress. Full institutional market-intelligence product is NOT complete. Repository audit recorded in REPOSITORY_AUDIT.md (commit dd54a5c).**
 
 ## Milestones
 
 | Milestone | Status | Evidence / notes |
 |---|---|---|
-| M0 Project control and audit | IN PROGRESS | Master plan committed; maintain this file, architecture decisions, source register and changelog. |
-| M1 Reliable data foundation | IN PROGRESS | FYERS REST snapshots work; freshness UNKNOWN; WebSocket first tick not verified. |
-| M2 Full instrument coverage | NOT STARTED / NOT VERIFIED | Limited displayed symbols do not prove NSE/BSE-wide coverage. |
-| M3 Market analytics | PARTIAL / NOT VERIFIED | Some quote and options-chain screens exist; full institutional analytics not demonstrated. |
+| M0 Project control and audit | PARTIAL | Master plan, status and repository audit committed; architecture decisions, source register, test matrix and changelog remain. |
+| M1 Reliable data foundation | PARTIAL / LIVE VERIFICATION BLOCKED | REST/history adapters and stream adapter exist; FYERS freshness UNKNOWN, socket stopped, first tick false, entitlement/coverage not verified. |
+| M2 Full instrument coverage | PARTIAL / NOT VERIFIED | Instrument-master machinery exists; complete NSE/BSE cash, derivatives and mutual-fund coverage counts not established. |
+| M3 Market analytics | PARTIAL | Basic candle scanner and options-chain snapshot exist; broader regime, sector, multi-timeframe and institutional flow analytics incomplete. |
 | M4 News and event intelligence | NOT STARTED | No verified ingestion/correlation engine demonstrated. |
 | M5 News/market correlation | NOT STARTED | Requires timestamped news and trustworthy market data. |
-| M6 Strategy and ranking engine | NOT STARTED | No complete daily ranked scanner or validated decision engine demonstrated. |
-| M7 Paper trading and validation | PARTIAL / NOT VERIFIED | Paper-trading goals defined; robust validated performance evidence not yet demonstrated. |
-| M8 Alerts and production hardening | PARTIAL | Private device notification registration and basic app controls exist; intelligent event alerts not implemented. |
+| M6 Strategy and ranking engine | PARTIAL | Basic technical watch/no-trade scanner exists; separate validated stock, futures, options and mutual-fund engines are missing. |
+| M7 Paper trading and validation | PARTIAL / NOT VERIFIED | Backtest-related code/tests exist; realistic costs, out-of-sample evidence and forward paper-trade performance not established. |
+| M8 Alerts and production hardening | PARTIAL | Private device notification plumbing exists; event-confirmed alerts and durable continuous operations not demonstrated. |
 
 ## Latest verified technical baseline
 
@@ -37,7 +37,7 @@ Active branch: institutional-market-intelligence-foundation
 
 ## Next task
 
-**M0.2 — Audit the current repository and record actual code coverage.**
+**M1.1 — Verify FYERS entitlements and instrument-master coverage without starting a live stream.**
 
 Inspect the active branch and map existing files/endpoints/tests to M1–M8. Record each feature as:
 - DONE — code, tests and runtime evidence exist.
@@ -45,4 +45,4 @@ Inspect the active branch and map existing files/endpoints/tests to M1–M8. Rec
 - NOT STARTED — no implementation.
 - BLOCKED — dependency, entitlement, source or access issue.
 
-Do not add broad new features before this audit. The next implementation task should be selected from verified gaps in M1.
+Repository audit: see REPOSITORY_AUDIT.md. Keep Groww untouched. Do not start FYERS stream outside an official market session or without explicit user approval.
