@@ -41,9 +41,16 @@ class UniverseScannerTests(unittest.TestCase):
             capital=100000, risk_percent=.5, breakout_lookback=20, limit=20,
         )
         result = scan_instrument_universe(req)
-        self.assertEqual(result["valid"], 1)
+        self.assertEqual(result["valid"], 0)
         self.assertEqual(result["requested"], 1)
-        self.assertEqual(result["all_results"][0]["instrument"]["symbol"], "NSE:TEST-EQ")
+        self.assertEqual(result["all_results"], [])
+        self.assertEqual(result["ranked_setups"], [])
+        self.assertIn("quality gate", result["errors"][0]["error"])
+        self.assertFalse(result["errors"][0]["data_quality"]["signal_eligible"])
+        self.assertIn(
+            "entitlement_unverified",
+            result["errors"][0]["data_quality"]["rejection_reasons"],
+        )
         get_provider.assert_called_once_with("fyers")
 
     @patch("app.instrument_master.list_instruments")
