@@ -415,6 +415,8 @@ def technical_stock_scanner(req: ScannerBatchRequest):
         "scanned": len(req.items),
         "valid": len(results),
         "errors": errors,
+        "retryable_error_count": sum(1 for item in errors if item.get("retryable") is True),
+        "permanent_error_count": sum(1 for item in errors if item.get("retryable") is False),
         "ranked_setups": rank_stock_setups(results, limit=req.limit),
         "all_results": results,
         "data_source_note": "Caller-supplied candles only. This endpoint does not fetch broker data or imply live market coverage.",
@@ -463,6 +465,8 @@ def fetch_and_scan_technical_stocks(req: HistoricalScannerRequest):
                     "provider": item.provider,
                     "symbol": item.symbol,
                     "error": "Historical data failed the signal-eligibility quality gate.",
+                    "error_category": "data_quality_rejection",
+                    "retryable": False,
                     "data_quality": quality.to_dict(),
                 })
                 continue
@@ -577,11 +581,21 @@ def scan_instrument_universe(req: UniverseScannerRequest):
             })
             results.append(analysis)
         except (GrowwAPIError, FyersAPIError, HistoricalDataError, ScannerInputError, ValueError) as exc:
-            errors.append({"symbol": symbol, "error": str(exc)})
-        except Exception as exc:
+            retryable = provider_request_controller.retryable(exc)
             errors.append({
                 "symbol": symbol,
-                "error": f"Unexpected {type(exc).__name__}; no result was generated."
+                "error": str(exc),
+                "error_category": "transient_provider_failure" if retryable else "permanent_or_validation_failure",
+                "retryable": retryable,
+            })
+        except Exception as exc:
+            # Unknown failures are conservatively retried by leaving the page
+            # cursor unchanged; do not silently skip an instrument.
+            errors.append({
+                "symbol": symbol,
+                "error": f"Unexpected {type(exc).__name__}; no result was generated.",
+                "error_category": "unexpected_failure",
+                "retryable": True,
             })
 
     return {
@@ -630,6 +644,7 @@ def scan_next_universe_page(req: RotatingUniverseScannerRequest):
         result = scan_instrument_universe(actual_request)
         observed_total = result.get("universe", {}).get("total")
         universe_changed = observed_total != first_page["total"]
+        retryable_error_count = result.get("retryable_error_count", 0)
         history = scan_coordinator.record(
             key, result.get("all_results", []), result.get("errors", [])
         )
@@ -643,7 +658,7 @@ def scan_next_universe_page(req: RotatingUniverseScannerRequest):
             alert_summary.get("created_alerts", [])
         )
         cursor_advanced = False
-        if not universe_changed:
+        if not universe_changed and retryable_error_count == 0:
             cursor_advanced = scan_coordinator.commit_page(
                 key, page["offset"], page["next_offset"],
                 expected_cursor=page["expected_cursor"],
@@ -654,9 +669,12 @@ def scan_next_universe_page(req: RotatingUniverseScannerRequest):
             "batch_size": page["limit"], "automatically_selected": True,
             "cursor_advanced": cursor_advanced,
             "universe_changed_during_scan": universe_changed,
+            "retryable_error_count": retryable_error_count,
             "cursor_note": (
                 "Instrument universe changed during the scan; cursor was not advanced. Retry against the refreshed total."
                 if universe_changed else
+                "Temporary or unexpected failures remain; cursor was not advanced so this page can be retried."
+                if retryable_error_count else
                 "Page completed and cursor advanced."
                 if cursor_advanced else
                 "Cursor was changed by another scan; this page was not committed."
