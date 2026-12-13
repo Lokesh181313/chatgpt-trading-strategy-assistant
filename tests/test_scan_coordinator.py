@@ -111,10 +111,10 @@ class ScanCoordinatorTests(unittest.TestCase):
         ], retry_delay_seconds=0)
         self.assertEqual(queued, {"queued": 1, "ignored_non_retryable": 1})
         restarted = ScanCoordinator(database_path=self.db)
-        due = restarted.due_retries(key)
+        due = restarted.claim_due_retries(key)
         self.assertEqual(len(due), 1)
         self.assertEqual(due[0]["symbol"], "NSE:AAA-EQ")
-        self.assertEqual(due[0]["status"], "PENDING")
+        self.assertEqual(due[0]["status"], "CLAIMED")
         self.assertEqual(restarted.retry_queue_status(key)["pending"], 1)
 
     def test_retry_queue_can_resolve_or_terminally_fail_items(self):
@@ -123,7 +123,7 @@ class ScanCoordinatorTests(unittest.TestCase):
             {"symbol": "NSE:AAA-EQ", "retryable": True, "error": "timeout"},
             {"symbol": "NSE:BBB-EQ", "retryable": True, "error": "timeout"},
         ], retry_delay_seconds=0)
-        due = self.coordinator.due_retries(key)
+        due = self.coordinator.claim_due_retries(key)
         by_symbol = {item["symbol"]: item for item in due}
         self.assertTrue(self.coordinator.finish_retry(by_symbol["NSE:AAA-EQ"]["id"], success=True))
         self.assertTrue(self.coordinator.finish_retry(
@@ -137,13 +137,32 @@ class ScanCoordinatorTests(unittest.TestCase):
         self.coordinator.enqueue_retries(key, [
             {"symbol": "NSE:AAA-EQ", "retryable": True, "error": "timeout"},
         ], retry_delay_seconds=0)
-        retry = self.coordinator.due_retries(key)[0]
+        retry = self.coordinator.claim_due_retries(key)[0]
         self.assertTrue(self.coordinator.finish_retry(
             retry["id"], success=False, retry_delay_seconds=0
         ))
-        again = self.coordinator.due_retries(key)[0]
+        again = self.coordinator.claim_due_retries(key)[0]
         self.assertEqual(again["attempts"], 1)
         self.assertEqual(again["status"], "PENDING")
+
+
+    def test_retry_claim_is_exclusive_and_requires_claim_to_finish(self):
+        key = self.coordinator.key("fyers", "NSE", "EQUITY", None)
+        self.coordinator.enqueue_retries(key, [
+            {"symbol": "NSE:AAA-EQ", "retryable": True, "error": "timeout"},
+        ], retry_delay_seconds=0)
+        self.assertEqual(self.coordinator.due_retries(key)[0]["status"], "PENDING")
+        claimed = self.coordinator.claim_due_retries(key)
+        self.assertEqual(len(claimed), 1)
+        self.assertEqual(claimed[0]["status"], "CLAIMED")
+        self.assertEqual(self.coordinator.claim_due_retries(key), [])
+        self.assertFalse(self.coordinator.finish_retry(
+            claimed[0]["id"], success=True
+        ))
+        self.assertTrue(self.coordinator.finish_retry(
+            claimed[0]["id"], success=False, retry_delay_seconds=0
+        ))
+        self.assertEqual(len(self.coordinator.claim_due_retries(key)), 1)
 
     def test_empty_universe_does_not_advance_cursor(self):
         key = self.coordinator.key("groww", "NSE", "EQUITY", None)
