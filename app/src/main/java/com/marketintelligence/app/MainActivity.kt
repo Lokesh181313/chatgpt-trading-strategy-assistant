@@ -280,9 +280,70 @@ class MainActivity : Activity() {
                 Pair(false, "Could not reach FYERS market-data API.")
             }
             runOnUiThread {
-                status.text = if (result.first) formatLiveMarketDashboard(result.second)
-                    else "Live market dashboard unavailable: ${result.second}"
+                if (result.first) renderLiveMarketDashboard(result.second)
+                else status.text = "Live market dashboard unavailable: ${result.second}"
             }
+        }
+    }
+
+    private fun renderLiveMarketDashboard(body: String) {
+        try {
+            val json = JSONObject(body)
+            val normalized = json.optJSONObject("normalized")
+            val quotes = normalized?.optJSONArray("quotes")
+            root.removeView(status)
+            addText(root, "FYERS MARKET SNAPSHOT", 13f)
+            val freshness = TextView(this).apply {
+                text = "Freshness: ${normalized?.optString("freshness", "UNKNOWN")} • Snapshot received: ${json.optString("received_at", "N/A")}\\nQuote snapshot time is not the last-trade time."
+                textSize = 12f
+                setTextColor(android.graphics.Color.rgb(125, 83, 25))
+                setPadding(14, 12, 14, 12)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.rgb(255, 246, 224))
+                    cornerRadius = 14f
+                }
+            }
+            root.addView(freshness)
+            root.addView(Button(this).apply { text = "Refresh quotes"; setOnClickListener { loadLiveMarketDashboard() } })
+            if (quotes == null || quotes.length() == 0) {
+                addText(root, "No quote rows returned. Check symbol availability and FYERS permissions.")
+                return
+            }
+            for (i in 0 until quotes.length()) {
+                val item = quotes.optJSONObject(i) ?: continue
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(16, 14, 16, 14)
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.WHITE)
+                        cornerRadius = 16f
+                        setStroke(1, android.graphics.Color.rgb(225, 231, 239))
+                    }
+                }
+                val symbol = item.optString("symbol", "Unknown").removePrefix("NSE:")
+                card.addView(TextView(this).apply {
+                    text = symbol
+                    textSize = 15f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(android.graphics.Color.rgb(35, 48, 67))
+                })
+                val change = item.optDouble("change_percent", 0.0)
+                card.addView(TextView(this).apply {
+                    text = "₹/Index LTP  ${item.opt("last_price") ?: "N/A"}     ${if (change >= 0) "+" else ""}${item.opt("change_percent") ?: "N/A"}%"
+                    textSize = 19f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(if (change >= 0) android.graphics.Color.rgb(20, 130, 83) else android.graphics.Color.rgb(190, 55, 55))
+                    setPadding(0, 8, 0, 8)
+                })
+                card.addView(TextView(this).apply {
+                    text = "Open  ${item.opt("open") ?: "—"}     High  ${item.opt("high") ?: "—"}\\nLow  ${item.opt("low") ?: "—"}     Volume  ${item.opt("volume") ?: "—"}"
+                    textSize = 13f
+                    setTextColor(android.graphics.Color.rgb(90, 102, 118))
+                })
+                root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+            }
+        } catch (_: Exception) {
+            status.text = "Could not read FYERS quote response. Please refresh and try again."
         }
     }
 
