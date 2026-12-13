@@ -42,8 +42,8 @@
         {
           "id": "M0-04",
           "requirement": "CI test suite passes on the active branch head.",
-          "status": "BLOCKED",
-          "evidence_needed": "Fetch workflow run for branch head and confirm successful completion."
+          "status": "DONE",
+          "evidence": "Python tests workflow run #478 passed on commit bde29109b0ab2868ff82faff00b3559ecd0628bf."
         }
       ]
     },
@@ -68,7 +68,7 @@
           "id": "M1-03",
           "requirement": "Instrument masters refresh and report source-level counts, status, timestamp and duplicate quarantine.",
           "status": "PARTIAL",
-          "evidence_needed": "Refresh FYERS masters only; capture /instruments/status response and freshness."
+          "evidence_needed": "Runtime /instruments/status verification and a controlled post-deploy refresh are still pending. FYERS ingestion now streams into SQLite; CI passed and Render deploy is LIVE."
         },
         {
           "id": "M1-04",
@@ -255,7 +255,7 @@
   ],
   "immediate_next_sequence": [
     "Verify FYERS entitlements and API limits without starting a stream.",
-    "Refresh FYERS instrument masters only; record exact counts and source freshness.",
+    "Inspect runtime /instruments/status after the streaming SQLite deployment; then refresh one FYERS master at a time and record exact counts and source freshness.",
     "Generate exchange/segment/type/active/expiry coverage report and inspect classification exceptions.",
     "Add tests for empty/stale masters, missing entitlements, invalid timestamps, holiday sessions and symbol identity.",
     "Implement a shared data-quality envelope and enforce fail-closed behaviour.",
