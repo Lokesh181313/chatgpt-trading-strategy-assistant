@@ -18,6 +18,8 @@ class FyersDataStream:
         self.on_status = on_status or (lambda *_: None)
         self._socket = None
         self._thread = None
+        self._connected = False
+        self._stop_requested = False
 
     def start(self, symbols: list[str], mode: str = "SymbolUpdate"):
         client_id = os.getenv("FYERS_CLIENT_ID")
@@ -49,7 +51,10 @@ class FyersDataStream:
             ) from exc
 
         def on_connect():
+            if self._stop_requested:
+                return
             self._socket.subscribe(symbols=symbols, data_type=mode)
+            self._connected = True
             self.on_status("CONNECTED", "FYERS data socket connected")
             self._socket.keep_running()
 
@@ -61,6 +66,7 @@ class FyersDataStream:
             self.on_status("ERROR", "FYERS data socket reported an error")
 
         def on_close(message):
+            self._connected = False
             self.on_status("DISCONNECTED", "FYERS data socket closed")
 
         self._socket = data_ws.FyersDataSocket(
@@ -79,8 +85,21 @@ class FyersDataStream:
         self._thread.start()
 
     def stop(self):
-        # The SDK manages its own connection lifecycle; no private socket internals used.
-        self.on_status("STOP_REQUESTED", "FYERS stop requested; SDK close support must be verified")
+        self._stop_requested = True
+        socket = self._socket
+        if socket is None:
+            self.on_status("STOPPED", "FYERS stream was not connected")
+            return
+        close = getattr(socket, "close_connection", None)
+        if not callable(close):
+            self.on_status("STOP_UNAVAILABLE", "Installed FYERS SDK does not expose a supported close method")
+            return
+        try:
+            close()
+            self._connected = False
+            self.on_status("STOPPED", "FYERS data socket close requested")
+        except Exception:
+            self.on_status("ERROR", "FYERS data socket could not be closed cleanly")
 
 
 class GrowwDataStream:
