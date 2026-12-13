@@ -737,7 +737,17 @@ def scan_next_universe_page(req: RotatingUniverseScannerRequest):
         }
         observed_total = result.get("universe", {}).get("total")
         universe_changed = observed_total != first_page["total"]
-        retryable_error_count = result.get("retryable_error_count", 0)
+        # Recompute after retry processing; a retry may have failed transiently
+        # even when the original page contained no retryable errors.
+        retryable_error_count = sum(
+            1 for item in result.get("errors", [])
+            if item.get("retryable") is True
+        )
+        result["retryable_error_count"] = retryable_error_count
+        result["permanent_error_count"] = sum(
+            1 for item in result.get("errors", [])
+            if item.get("retryable") is False
+        )
         history = scan_coordinator.record(
             key, result.get("all_results", []), result.get("errors", [])
         )
@@ -781,6 +791,18 @@ def scan_next_universe_page(req: RotatingUniverseScannerRequest):
         return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/scanner/retry-queue/status")
+def scanner_retry_queue_status():
+    """Expose aggregate retry-queue health only; no symbols or error messages."""
+    return {
+        "status": "ok",
+        "read_only": True,
+        "storage": "sqlite_shared_file",
+        "queue": scan_coordinator.retry_queue_status(),
+        "note": "Expired claims can be reclaimed on a later rotating scan. SQLite durability depends on the host's persistent-storage configuration.",
+    }
 
 
 @app.get("/scanner/history")
