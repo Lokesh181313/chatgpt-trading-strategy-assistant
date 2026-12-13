@@ -70,17 +70,24 @@ class ScanCoordinator:
             row = db.execute(
                 "SELECT next_offset FROM scan_cursors WHERE scan_key=?", (key,)
             ).fetchone()
+        current_cursor = row["next_offset"] if row else 0
         if total == 0:
             offset, page_limit, next_offset = 0, batch_size, 0
         else:
-            offset = (row["next_offset"] if row else 0) % total
+            offset = current_cursor % total
             page_limit = min(batch_size, total - offset)
             next_offset = 0 if offset + page_limit >= total else offset + page_limit
-        return {"offset": offset, "limit": page_limit, "next_offset": next_offset}
+        return {
+            "offset": offset, "limit": page_limit, "next_offset": next_offset,
+            "expected_cursor": current_cursor, "universe_total": total,
+        }
 
-    def commit_page(self, key: str, offset: int, next_offset: int) -> bool:
-        """Advance only after a page completed; compare-and-set prevents stale commits."""
-        if offset < 0 or next_offset < 0:
+    def commit_page(
+        self, key: str, offset: int, next_offset: int,
+        expected_cursor: int | None = None,
+    ) -> bool:
+        """Advance only after completion; compare-and-set prevents stale commits."""
+        if offset < 0 or next_offset < 0 or (expected_cursor is not None and expected_cursor < 0):
             raise ValueError("page offsets must be non-negative")
         now = datetime.now(timezone.utc).isoformat()
         with self._lock, self._connect() as db:
@@ -89,7 +96,8 @@ class ScanCoordinator:
                 "SELECT next_offset FROM scan_cursors WHERE scan_key=?", (key,)
             ).fetchone()
             current = row["next_offset"] if row else 0
-            if current != offset:
+            expected = offset if expected_cursor is None else expected_cursor
+            if current != expected:
                 db.rollback()
                 return False
             db.execute("""
