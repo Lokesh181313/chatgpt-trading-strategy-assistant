@@ -55,7 +55,6 @@ jobs:
 
   neon-scan-state-integration:
     runs-on: ubuntu-latest
-    if: ${{ vars.RUN_NEON_SCAN_TESTS == 'true' }}
     env:
       TEST_DATABASE_URL: ${{ secrets.NEON_SCAN_TEST_DATABASE_URL }}
       TEST_DATABASE_SCHEMA: app_private_scan_test
