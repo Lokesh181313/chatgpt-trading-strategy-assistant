@@ -536,10 +536,29 @@ def scan_instrument_universe(req: UniverseScannerRequest):
                 ),
             )
             candles = normalize_historical_payload(req.provider, response.payload)
-            if len(candles) < 55:
+            quality = assess_historical_data_quality(
+                provider=req.provider,
+                candles=candles,
+                interval=req.interval,
+                source_time=response.market_timestamp,
+                received_at=response.received_at,
+                entitlement_verified=response.entitlement_verified,
+                timestamps_verified=bool(
+                    isinstance(response.normalized, dict)
+                    and response.normalized.get("timestamps_verified") is True
+                ),
+                completed_candles=False,
+                gaps_valid=False,
+                start_time=req.start_time,
+                end_time=req.end_time,
+                minimum_candles=55,
+            )
+            if not quality.signal_eligible:
                 errors.append({
+                    "provider": req.provider,
                     "symbol": symbol,
-                    "error": f"Only {len(candles)} candles returned; at least 55 are required."
+                    "error": "Historical data failed the signal-eligibility quality gate.",
+                    "data_quality": quality.to_dict(),
                 })
                 continue
             analysis = analyze_stock(
