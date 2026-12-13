@@ -96,3 +96,68 @@ def load_calendar_evidence_manifest(
         return result
     return {**result, "manifest_version": data["manifest_version"],
             "manifest_verified": True}
+
+
+
+def assess_historical_data_with_manifest(
+    *,
+    manifest: str | bytes | dict[str, Any],
+    calendar: dict[str, Any],
+    source_documents: Mapping[str, bytes],
+    interval_minutes: int,
+    provider: str,
+    candles: list[dict[str, Any]],
+    interval: str,
+    source_time: str | None,
+    received_at: str | None,
+    entitlement_verified: bool,
+    timestamps_verified: bool,
+    completed_candles: bool,
+    start_time: str,
+    end_time: str,
+    minimum_candles: int = 55,
+) -> dict[str, Any]:
+    """Apply manifest-backed session schedule and the shared quality contract.
+
+    A failed manifest returns no assessment and cannot be used to authorize a
+    scanner signal. Provider entitlement, timestamp trust and completion still
+    require independent explicit evidence.
+    """
+    from data_quality import assess_historical_data_quality
+
+    schedule = load_calendar_evidence_manifest(
+        manifest,
+        calendar=calendar,
+        source_documents=source_documents,
+        interval_minutes=interval_minutes,
+    )
+    if not schedule.get("verified"):
+        return {
+            "signal_eligible": False,
+            "quality_status": "UNVERIFIED",
+            "reason": "calendar_manifest_unverified",
+            "calendar": schedule,
+            "assessment": None,
+        }
+    assessment = assess_historical_data_quality(
+        provider=provider,
+        candles=candles,
+        interval=interval,
+        source_time=source_time,
+        received_at=received_at,
+        entitlement_verified=entitlement_verified,
+        timestamps_verified=timestamps_verified,
+        completed_candles=completed_candles,
+        gaps_valid=False,
+        expected_candle_times=schedule["expected_candle_times"],
+        start_time=start_time,
+        end_time=end_time,
+        minimum_candles=minimum_candles,
+    )
+    return {
+        "signal_eligible": assessment.signal_eligible,
+        "quality_status": assessment.quality_status,
+        "reason": None if assessment.signal_eligible else "historical_data_quality_failed",
+        "calendar": schedule,
+        "assessment": assessment.to_dict(),
+    }
