@@ -1,6 +1,6 @@
 """PostgreSQL integration tests for durable scanner state.
 
-The suite runs against the disposable PostgreSQL service in GitHub Actions.
+The suite runs against a disposable PostgreSQL database or a dedicated isolated schema.
 """
 import os
 import unittest
@@ -24,8 +24,8 @@ class PostgresScanCoordinatorTests(unittest.TestCase):
     def setUp(self):
         with self.coordinator._connect() as db:
             db.execute("TRUNCATE scan_retry_queue RESTART IDENTITY")
-            db.execute("TRUNCATE app_private.scan_history RESTART IDENTITY")
-            db.execute("TRUNCATE app_private.scan_cursors")
+            db.execute("TRUNCATE scan_history RESTART IDENTITY")
+            db.execute("TRUNCATE scan_cursors")
 
     def test_cursor_compare_and_set_survives_new_instance(self):
         key = "fyers|NSE|EQUITY|"
@@ -48,7 +48,7 @@ class PostgresScanCoordinatorTests(unittest.TestCase):
             {"symbol": "NSE:AAA-EQ", "retryable": True, "error": "HTTP 503"}
         ], retry_delay_seconds=0)
         worker_a = self.coordinator.claim_due_retries(key, limit=5)
-        worker_b = PostgresScanCoordinator(database_url=DATABASE_URL).claim_due_retries(
+        worker_b = PostgresScanCoordinator(database_url=DATABASE_URL, schema=DATABASE_SCHEMA).claim_due_retries(
             key, limit=5
         )
         self.assertEqual(len(worker_a), 1)
@@ -67,7 +67,7 @@ class PostgresScanCoordinatorTests(unittest.TestCase):
         self.assertEqual(len(claimed), 1)
         with self.coordinator._connect() as db:
             db.execute(
-                "UPDATE app_private.scan_retry_queue "
+                "UPDATE scan_retry_queue "
                 "SET lease_until=%s WHERE id=%s",
                 (datetime(2000, 1, 1, tzinfo=timezone.utc), claimed[0]["id"]),
             )
@@ -116,7 +116,7 @@ class PostgresScanCoordinatorTests(unittest.TestCase):
         self.assertEqual(self.coordinator.due_retries(key), [])
         with self.coordinator._connect() as db:
             db.execute(
-                "UPDATE app_private.scan_retry_queue SET next_retry_at=%s WHERE scan_key=%s",
+                "UPDATE scan_retry_queue SET next_retry_at=%s WHERE scan_key=%s",
                 (datetime(2000, 1, 1, tzinfo=timezone.utc), key),
             )
         claimed = self.coordinator.claim_due_retries(key)
