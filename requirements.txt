@@ -7,4 +7,3 @@ requests
 cryptography
 firebase-admin
 psycopg[binary]>=3.2,<4
-ijson>=3.2,<4
