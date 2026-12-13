@@ -132,6 +132,24 @@ class FyersClient:
         values = self._validate_symbols(symbols)
         return self._get("/quotes", {"symbols": ",".join(values)})
 
+    def get_option_chain(self, symbol, strikecount=5, timestamp=None, greeks=True):
+        """Read-only FYERS option chain with optional per-contract Greeks."""
+        if not isinstance(symbol, str) or not symbol.strip():
+            raise ValueError("symbol must be a non-empty FYERS underlying symbol.")
+        if not (1 <= int(strikecount) <= 50):
+            raise ValueError("strikecount must be between 1 and 50.")
+        params = {
+            "symbol": symbol.strip(),
+            "strikecount": str(int(strikecount)),
+            "greeks": "1" if greeks else "0",
+        }
+        if timestamp not in (None, ""):
+            value = str(timestamp).strip()
+            if not value.isdigit():
+                raise ValueError("timestamp must be an expiry epoch from FYERS expiryData.")
+            params["timestamp"] = value
+        return self._get("/options-chain-v3", params)
+
     def get_historical_candles(
         self, symbol, start_time, end_time, resolution, segment="CASH"
     ):
