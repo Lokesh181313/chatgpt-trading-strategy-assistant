@@ -1,7 +1,8 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from data_quality import assess_historical_data_quality, validate_expected_candle_schedule\nfrom exchange_sessions import build_expected_candle_times
+from data_quality import assess_historical_data_quality, validate_expected_candle_schedule
+from exchange_sessions import build_expected_candle_times
 
 
 class HistoricalDataQualityTests(unittest.TestCase):
