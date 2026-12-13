@@ -628,6 +628,8 @@ def scan_next_universe_page(req: RotatingUniverseScannerRequest):
             breakout_lookback=req.breakout_lookback, limit=req.limit,
         )
         result = scan_instrument_universe(actual_request)
+        observed_total = result.get("universe", {}).get("total")
+        universe_changed = observed_total != first_page["total"]
         history = scan_coordinator.record(
             key, result.get("all_results", []), result.get("errors", [])
         )
@@ -640,14 +642,21 @@ def scan_next_universe_page(req: RotatingUniverseScannerRequest):
         private_notification_summary = private_notification_store.enqueue_alerts(
             alert_summary.get("created_alerts", [])
         )
-        cursor_advanced = scan_coordinator.commit_page(
-            key, page["offset"], page["next_offset"]
-        )
+        cursor_advanced = False
+        if not universe_changed:
+            cursor_advanced = scan_coordinator.commit_page(
+                key, page["offset"], page["next_offset"],
+                expected_cursor=page["expected_cursor"],
+            )
         result["rotation"] = {
             **page, "total_instruments": first_page["total"],
+            "observed_total_instruments": observed_total,
             "batch_size": page["limit"], "automatically_selected": True,
             "cursor_advanced": cursor_advanced,
+            "universe_changed_during_scan": universe_changed,
             "cursor_note": (
+                "Instrument universe changed during the scan; cursor was not advanced. Retry against the refreshed total."
+                if universe_changed else
                 "Page completed and cursor advanced."
                 if cursor_advanced else
                 "Cursor was changed by another scan; this page was not committed."
