@@ -115,7 +115,7 @@ class ScanCoordinatorTests(unittest.TestCase):
         self.assertEqual(len(due), 1)
         self.assertEqual(due[0]["symbol"], "NSE:AAA-EQ")
         self.assertEqual(due[0]["status"], "CLAIMED")
-        self.assertEqual(restarted.retry_queue_status(key)["pending"], 1)
+        self.assertEqual(restarted.retry_queue_status(key)["claimed"], 1)
 
     def test_retry_queue_can_resolve_or_terminally_fail_items(self):
         key = self.coordinator.key("fyers", "NSE", "EQUITY", None)
@@ -143,7 +143,7 @@ class ScanCoordinatorTests(unittest.TestCase):
         ))
         again = self.coordinator.claim_due_retries(key)[0]
         self.assertEqual(again["attempts"], 1)
-        self.assertEqual(again["status"], "PENDING")
+        self.assertEqual(again["status"], "CLAIMED")
 
 
     def test_retry_claim_is_exclusive_and_requires_claim_to_finish(self):
@@ -152,13 +152,13 @@ class ScanCoordinatorTests(unittest.TestCase):
             {"symbol": "NSE:AAA-EQ", "retryable": True, "error": "timeout"},
         ], retry_delay_seconds=0)
         self.assertEqual(self.coordinator.due_retries(key)[0]["status"], "PENDING")
+        self.assertFalse(self.coordinator.finish_retry(
+            self.coordinator.due_retries(key)[0]["id"], success=True
+        ))
         claimed = self.coordinator.claim_due_retries(key)
         self.assertEqual(len(claimed), 1)
         self.assertEqual(claimed[0]["status"], "CLAIMED")
         self.assertEqual(self.coordinator.claim_due_retries(key), [])
-        self.assertFalse(self.coordinator.finish_retry(
-            claimed[0]["id"], success=True
-        ))
         self.assertTrue(self.coordinator.finish_retry(
             claimed[0]["id"], success=False, retry_delay_seconds=0
         ))
