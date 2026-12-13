@@ -46,7 +46,7 @@ Feature status and milestone acceptance criteria are maintained in [`docs/FEATUR
 
 **M1.1 — Verify runtime instrument-master status, then cautiously refresh one FYERS master at a time.**
 
-The code review confirms that `instrument_master.py` downloads seven FYERS source masters (NSE_CM, NSE_FO, NSE_CD, NSE_COM, BSE_CM, BSE_FO and MCX_COM), normalizes and caches them, and exposes `/instruments/status`, `/instruments/search` and protected `/instruments/refresh`. However, runtime counts, freshness and entitlement permissions have not yet been captured. Do not infer complete coverage from the existence of these adapters.
+The FYERS ingestion path now parses the public JSON response incrementally and writes normalized records to SQLite in a transaction, with duplicate-symbol collision quarantine. Automated CI passed and the Render deployment is LIVE. The runtime `/instruments/status` endpoint has not yet been independently verified after deployment, and no large master has been refreshed using the new implementation. First inspect status; then test a small/known source and verify counts before attempting NSE_FO. Do not infer complete coverage from the existence of these adapters.
 
 Inspect the active branch and map existing files/endpoints/tests to M1–M8. Record each feature as:
 - DONE — code, tests and runtime evidence exist.
