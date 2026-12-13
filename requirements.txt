@@ -6,3 +6,4 @@ google-auth
 requests
 cryptography
 firebase-admin
+psycopg[binary]>=3.2,<4
