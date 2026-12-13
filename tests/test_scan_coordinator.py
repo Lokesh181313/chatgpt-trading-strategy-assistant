@@ -130,7 +130,12 @@ class ScanCoordinatorTests(unittest.TestCase):
             by_symbol["NSE:BBB-EQ"]["id"], success=False, terminal=True
         ))
         status = self.coordinator.retry_queue_status(key)
-        self.assertEqual(status, {"pending": 0, "claimed": 0, "resolved": 1, "failed_terminal": 1})
+        self.assertEqual(
+            {k: status[k] for k in ("pending", "claimed", "resolved", "failed_terminal")},
+            {"pending": 0, "claimed": 0, "resolved": 1, "failed_terminal": 1},
+        )
+        self.assertEqual(status["queue_health"], "HEALTHY")
+        self.assertEqual(status["expired_claims"], 0)
 
     def test_retry_queue_reschedules_nonterminal_failure(self):
         key = self.coordinator.key("fyers", "NSE", "EQUITY", None)
@@ -146,6 +151,26 @@ class ScanCoordinatorTests(unittest.TestCase):
         self.assertEqual(again["status"], "CLAIMED")
 
 
+
+    def test_retry_queue_status_reports_oldest_pending_and_expired_claims(self):
+        key = self.coordinator.key("fyers", "NSE", "EQUITY", None)
+        self.coordinator.enqueue_retries(key, [
+            {"symbol": "NSE:AAA-EQ", "retryable": True, "error": "timeout"},
+        ], retry_delay_seconds=0)
+        pending = self.coordinator.retry_queue_status()
+        self.assertEqual(pending["pending"], 1)
+        self.assertIsNotNone(pending["oldest_pending_created_at"])
+        self.assertIsNotNone(pending["oldest_pending_age_seconds"])
+        self.assertEqual(pending["queue_health"], "HEALTHY")
+        claimed = self.coordinator.claim_due_retries(key, lease_seconds=1)[0]
+        with self.coordinator._connect() as db:
+            db.execute(
+                "UPDATE scan_retry_queue SET lease_until='2000-01-01T00:00:00+00:00' WHERE id=?",
+                (claimed["id"],),
+            )
+        status = self.coordinator.retry_queue_status()
+        self.assertEqual(status["expired_claims"], 1)
+        self.assertEqual(status["queue_health"], "RECOVERY_REQUIRED")
 
     def test_duplicate_enqueue_does_not_reset_pending_retry_delay_or_claim(self):
         key = self.coordinator.key("fyers", "NSE", "EQUITY", None)
