@@ -43,6 +43,8 @@ class HistoricalScannerApiTests(unittest.TestCase):
         quality = result["errors"][0]["data_quality"]
         self.assertFalse(quality["signal_eligible"])
         self.assertFalse(quality["entitlement_verified"])
+        self.assertTrue(quality["completed_candles"])
+        self.assertNotIn("candle_completion_unverified", quality["rejection_reasons"])
         self.assertIn("entitlement_unverified", quality["rejection_reasons"])
         self.assertIn("source_time_unverified", quality["rejection_reasons"])
         get_provider.assert_called_once_with("fyers")
