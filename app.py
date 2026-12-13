@@ -606,6 +606,8 @@ def scan_instrument_universe(req: UniverseScannerRequest):
         "requested": len(universe["results"]),
         "valid": len(results),
         "errors": errors,
+        "retryable_error_count": sum(1 for item in errors if item.get("retryable") is True),
+        "permanent_error_count": sum(1 for item in errors if item.get("retryable") is False),
         "ranked_setups": rank_stock_setups(results, limit=req.limit),
         "all_results": results,
         "data_note": "Bounded historical batch only. Pagination is required to cover the full eligible universe; request volume and history windows are subject to broker account entitlements. This is not a continuous live scanner. No orders are placed.",
