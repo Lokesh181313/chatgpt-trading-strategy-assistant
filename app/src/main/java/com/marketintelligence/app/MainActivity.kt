@@ -448,9 +448,9 @@ class MainActivity : Activity() {
             root.addView(Button(this).apply { text = "Refresh option chain"; setOnClickListener { loadFyersOptionChain() } })
             if (expiries != null && expiries.length() > 0) {
                 addText(root, "AVAILABLE EXPIRIES", 12f)
-                for (i in 0 until expiries.length()) {
+                for (i in 0 until minOf(expiries.length(), 4)) {
                     val e = expiries.optJSONObject(i) ?: continue
-                    addActionCard(root, e.optString("date", "Expiry"), "FYERS expiry code: ${e.optString("expiry", "N/A")}") { }
+                    addActionCard(root, e.optString("date", "Expiry"), "Upcoming expiry") { }
                 }
             }
             addText(root, "OPTION CONTRACTS", 12f)
