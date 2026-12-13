@@ -60,26 +60,42 @@ class FyersClient:
             with urlopen(request, timeout=self.timeout) as response:
                 payload = json.loads(response.read().decode("utf-8"))
         except HTTPError as exc:
-            # Surface only the upstream JSON error code/message; never expose headers,
-            # credentials, tokens, or raw HTML/error bodies.
+            # Report only a short, sanitized FYERS diagnostic. Never include headers,
+            # the request URL, credentials, tokens, or an unbounded upstream body.
             detail = f"FYERS HTTP {exc.code} response."
             try:
-                raw_error = exc.read(8192).decode("utf-8", errors="replace")
+                raw_error = exc.read(4096).decode("utf-8", errors="replace")
                 error_payload = json.loads(raw_error)
                 if isinstance(error_payload, dict):
                     code = error_payload.get("code")
-                    message = error_payload.get("message")
+                    message = (
+                        error_payload.get("message")
+                        or error_payload.get("error_description")
+                        or error_payload.get("error")
+                        or error_payload.get("msg")
+                    )
+                    if code is not None:
+                        detail += f" FYERS code={str(code)[:40]}."
                     if isinstance(message, str):
-                        message = " ".join(message.split())[:240]
-                        # Avoid reflecting credential-like strings from upstream text.
+                        message = " ".join(message.split())[:200]
                         import re
-                        message = re.sub(r"(?i)(access[_ -]?token|authorization|app[_ -]?secret)\\s*[:=]\\s*\\S+", r"\\1=[REDACTED]", message)
+                        for secret in (self.access_token, self.client_id, os.getenv("FYERS_APP_SECRET", "")):
+                            if secret:
+                                message = message.replace(secret, "[REDACTED]")
+                        message = re.sub(
+                            r"(?i)(access[_ -]?token|authorization|app[_ -]?secret)\\s*[:=]\\s*\\S+",
+                            r"\\1=[REDACTED]",
+                            message,
+                        )
                         if message:
-                            detail += f" FYERS code={code}: {message}" if code is not None else f" FYERS: {message}"
-                    elif code is not None:
-                        detail += f" FYERS code={code}."
+                            detail += f" Message: {message}"
+                    elif code is None:
+                        # Some gateway responses contain no JSON error fields.
+                        detail += " FYERS returned a structured error without a message."
+                else:
+                    detail += " FYERS returned a non-JSON error response."
             except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
-                pass
+                detail += " FYERS returned a non-JSON error response."
             raise FyersAPIError(detail) from exc
         except (URLError, TimeoutError) as exc:
             raise FyersAPIError("Unable to reach FYERS market-data API.") from exc
