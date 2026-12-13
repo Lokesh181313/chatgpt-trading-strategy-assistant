@@ -60,6 +60,16 @@ class PrivateFCMDispatcherTests(unittest.TestCase):
             dispatcher.dispatch({"id": 1, "user_id": "user-A",
                                  "alert_fingerprint": "bad"}, self.store)
 
+    def test_private_queue_rejects_unverified_alert(self):
+        self.store.update_preferences("user-A", True, "HIGH", ["RELIANCE"])
+        result = self.store.enqueue_alerts([{
+            "fingerprint": "unverified-1", "symbol": "RELIANCE",
+            "severity": "HIGH", "data_quality": {"quality_status": "UNVERIFIED"},
+        }])
+        self.assertEqual(result["queued"], 0)
+        self.assertEqual(result["quality_suppressed"], 1)
+        self.assertEqual(self.store.due(), [])
+
     def test_rejects_service_account_from_different_project(self):
         class Alerts:
             def get_alert_by_fingerprint(self, fingerprint):
