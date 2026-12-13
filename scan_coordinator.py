@@ -294,23 +294,54 @@ class ScanCoordinator:
         return True
 
     def retry_queue_status(self, scan_key: str | None = None) -> dict:
+        now = datetime.now(timezone.utc)
+        now_iso = now.isoformat()
         with self._connect() as db:
             if scan_key:
                 rows = db.execute("""
                     SELECT status,COUNT(*) AS n FROM scan_retry_queue
                     WHERE scan_key=? GROUP BY status
                 """, (scan_key,)).fetchall()
+                oldest = db.execute("""
+                    SELECT MIN(created_at) AS created_at FROM scan_retry_queue
+                    WHERE scan_key=? AND status='PENDING'
+                """, (scan_key,)).fetchone()["created_at"]
+                expired = db.execute("""
+                    SELECT COUNT(*) AS n FROM scan_retry_queue
+                    WHERE scan_key=? AND status='CLAIMED' AND lease_until IS NOT NULL
+                      AND lease_until<=?
+                """, (scan_key, now_iso)).fetchone()["n"]
             else:
                 rows = db.execute("""
                     SELECT status,COUNT(*) AS n FROM scan_retry_queue
                     GROUP BY status
                 """).fetchall()
+                oldest = db.execute("""
+                    SELECT MIN(created_at) AS created_at FROM scan_retry_queue
+                    WHERE status='PENDING'
+                """).fetchone()["created_at"]
+                expired = db.execute("""
+                    SELECT COUNT(*) AS n FROM scan_retry_queue
+                    WHERE status='CLAIMED' AND lease_until IS NOT NULL AND lease_until<=?
+                """, (now_iso,)).fetchone()["n"]
         counts = {row["status"]: row["n"] for row in rows}
+        oldest_age = None
+        if oldest:
+            try:
+                oldest_dt = datetime.fromisoformat(oldest)
+                if oldest_dt.tzinfo is not None:
+                    oldest_age = max(0, int((now - oldest_dt.astimezone(timezone.utc)).total_seconds()))
+            except (TypeError, ValueError):
+                oldest_age = None
         return {
             "pending": counts.get("PENDING", 0),
             "claimed": counts.get("CLAIMED", 0),
             "resolved": counts.get("RESOLVED", 0),
             "failed_terminal": counts.get("FAILED", 0),
+            "oldest_pending_created_at": oldest,
+            "oldest_pending_age_seconds": oldest_age,
+            "expired_claims": expired,
+            "queue_health": "RECOVERY_REQUIRED" if expired else "HEALTHY",
         }
 
     def history(self, limit: int = 100, scan_key: str | None = None) -> list[dict]:
