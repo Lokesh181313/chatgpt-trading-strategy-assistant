@@ -871,6 +871,7 @@ def search_instruments(
 @app.post("/instruments/refresh")
 def refresh_instrument_masters(
     provider: Literal["groww", "fyers", "all"] = "all",
+    master: Literal["NSE_CM", "NSE_FO", "NSE_CD", "NSE_COM", "BSE_CM", "BSE_FO", "MCX_COM"] | None = None,
     x_refresh_key: str | None = Header(default=None),
 ):
     """Refresh official symbol masters; protected by a private server-side key."""
@@ -883,7 +884,9 @@ def refresh_instrument_masters(
         if provider in {"groww", "all"}:
             instrument_master.refresh_groww()
         if provider in {"fyers", "all"}:
-            instrument_master.refresh_fyers()
+            # Refresh one FYERS master per request to avoid loading all seven
+            # large reference files into the 512 MiB Render instance at once.
+            instrument_master.refresh_fyers([master] if master else ["NSE_CM"])
         return instrument_master.status()
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Instrument-master refresh failed: {type(exc).__name__}") from exc
