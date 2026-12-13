@@ -22,6 +22,14 @@ class FakeResponse:
         return None
 
 
+VERIFIED_EVIDENCE = {"data_quality": {
+    "quality_status": "VERIFIED", "signal_eligible": True,
+    "entitlement_verified": True, "timestamps_valid": True,
+    "completed_candles": True, "gaps_valid": True,
+    "ohlcv_valid": True, "range_valid": True,
+}}
+
+
 class PrivateFCMDispatcherTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -32,6 +40,25 @@ class PrivateFCMDispatcherTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def test_unverified_alert_is_blocked_before_device_lookup_or_send(self):
+        class Alerts:
+            def get_alert_by_fingerprint(self, fingerprint):
+                return {"fingerprint": fingerprint, "symbol": "RELIANCE",
+                        "signal": "BUY_WATCH", "severity": "HIGH", "score": 85.0,
+                        "evidence": {}}
+        class Devices:
+            def get_tokens_for_user(self, user_id):
+                raise AssertionError("device lookup must not happen for unverified alert")
+        dispatcher = PrivateFCMDispatcher(
+            Alerts(), Devices(), http_post=lambda *args, **kwargs: self.fail("must not send"),
+            credentials_factory=lambda _: FakeCredentials(),
+            service_account_json='{"project_id":"demo-project","client_email":"x","private_key":"y"}',
+            project_id="demo-project",
+        )
+        with self.assertRaisesRegex(ValueError, "quality is not verified"):
+            dispatcher.dispatch({"id": 1, "user_id": "user-A",
+                                 "alert_fingerprint": "bad"}, self.store)
 
     def test_rejects_service_account_from_different_project(self):
         class Alerts:
@@ -52,6 +79,7 @@ class PrivateFCMDispatcherTests(unittest.TestCase):
         alert = {
             "fingerprint": "fingerprint-1", "symbol": "RELIANCE",
             "signal": "BUY_WATCH", "severity": "HIGH", "score": 85.0,
+            "evidence": VERIFIED_EVIDENCE,
         }
 
         class Alerts:
@@ -84,6 +112,7 @@ class PrivateFCMDispatcherTests(unittest.TestCase):
         alert = {
             "fingerprint": "fingerprint-2", "symbol": "TCS",
             "signal": "SELL_WATCH", "severity": "MEDIUM", "score": 70.0,
+            "evidence": VERIFIED_EVIDENCE,
         }
 
         class Alerts:
