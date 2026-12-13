@@ -5,9 +5,13 @@ Master plan: PROJECT_MASTER_PLAN.md
 Repository: Lokesh181313/chatgpt-trading-strategy-assistant
 Active branch: institutional-market-intelligence-foundation
 
+## Machine-readable acceptance tracking
+
+Feature status and milestone acceptance criteria are maintained in [`docs/FEATURE_ACCEPTANCE_MATRIX.json`](docs/FEATURE_ACCEPTANCE_MATRIX.json). Update this file whenever implementation evidence changes; do not mark a requirement DONE from code presence alone.
+
 ## Overall status
 
-**Foundation in progress. Full institutional market-intelligence product is NOT complete. Repository audit recorded in REPOSITORY_AUDIT.md (commit dd54a5c).**
+**Foundation in progress. Full institutional market-intelligence product is NOT complete. Repository audit recorded in REPOSITORY_AUDIT.md. Machine-readable acceptance matrix added in commit `bd874d82a23ce314aefe6103d3a0496385ca0d6e`.**
 
 ## Milestones
 
@@ -38,6 +42,8 @@ Active branch: institutional-market-intelligence-foundation
 ## Next task
 
 **M1.1 — Verify FYERS entitlements and instrument-master coverage without starting a live stream.**
+
+The code review confirms that `instrument_master.py` downloads seven FYERS source masters (NSE_CM, NSE_FO, NSE_CD, NSE_COM, BSE_CM, BSE_FO and MCX_COM), normalizes and caches them, and exposes `/instruments/status`, `/instruments/search` and protected `/instruments/refresh`. However, runtime counts, freshness and entitlement permissions have not yet been captured. Do not infer complete coverage from the existence of these adapters.
 
 Inspect the active branch and map existing files/endpoints/tests to M1–M8. Record each feature as:
 - DONE — code, tests and runtime evidence exist.
