@@ -124,11 +124,12 @@ class PostgresScanCoordinator:
                          item.get("provider"), item.get("data_received_at")))
         with self._connect() as db:
             if rows:
-                db.executemany("""
-                    INSERT INTO app_private.scan_history
-                    (scan_key,scanned_at,symbol,action,confluence_score,close,provider,data_received_at)
-                    VALUES(%s,%s,%s,%s,%s,%s,%s,%s)
-                """, rows)
+                with db.cursor() as cursor:
+                    cursor.executemany("""
+                        INSERT INTO app_private.scan_history
+                        (scan_key,scanned_at,symbol,action,confluence_score,close,provider,data_received_at)
+                        VALUES(%s,%s,%s,%s,%s,%s,%s,%s)
+                    """, rows)
             db.execute("""
                 DELETE FROM app_private.scan_history WHERE id NOT IN
                 (SELECT id FROM app_private.scan_history ORDER BY id DESC LIMIT %s)
