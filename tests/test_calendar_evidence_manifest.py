@@ -169,5 +169,62 @@ class CalendarEvidenceManifestTests(unittest.TestCase):
         self.assertEqual(result["assessment"]["rejection_reasons"], [])
 
 
+    def test_missing_expected_candle_is_rejected_by_manifest_assessment(self):
+        from calendar_evidence_manifest import assess_historical_data_with_manifest
+        schedule = load_calendar_evidence_manifest(
+            self.manifest, calendar=self.calendar,
+            source_documents={self.digest: self.document}, interval_minutes=5)
+        stamps = schedule["expected_candle_times"]
+        candles = [{
+            "time": stamp, "open": 100, "high": 101,
+            "low": 99, "close": 100.5, "volume": 1000
+        } for stamp in stamps if stamp != stamps[10]]
+        result = assess_historical_data_with_manifest(
+            manifest=self.manifest, calendar=self.calendar,
+            source_documents={self.digest: self.document},
+            interval_minutes=5, provider="fyers", candles=candles,
+            interval="5minute", source_time=stamps[-1],
+            received_at="2026-12-24T15:31:00+05:30",
+            entitlement_verified=True, timestamps_verified=True,
+            completed_candles=True,
+            start_time="2026-12-24T09:15:00+05:30",
+            end_time="2026-12-24T15:30:00+05:30")
+        self.assertFalse(result["signal_eligible"])
+        self.assertIn("candle_schedule_mismatch",
+                      result["assessment"]["rejection_reasons"])
+        self.assertFalse(result["assessment"]["gaps_valid"])
+
+    def test_unexpected_1530_five_minute_candle_is_rejected(self):
+        from calendar_evidence_manifest import assess_historical_data_with_manifest
+        schedule = load_calendar_evidence_manifest(
+            self.manifest, calendar=self.calendar,
+            source_documents={self.digest: self.document}, interval_minutes=5)
+        stamps = schedule["expected_candle_times"]
+        candles = [{
+            "time": stamp, "open": 100, "high": 101,
+            "low": 99, "close": 100.5, "volume": 1000
+        } for stamp in stamps]
+        candles.append({
+            "time": "2026-12-24T15:30:00+05:30",
+            "open": 100, "high": 101, "low": 99,
+            "close": 100.5, "volume": 1000
+        })
+        result = assess_historical_data_with_manifest(
+            manifest=self.manifest, calendar=self.calendar,
+            source_documents={self.digest: self.document},
+            interval_minutes=5, provider="fyers", candles=candles,
+            interval="5minute", source_time="2026-12-24T15:30:00+05:30",
+            received_at="2026-12-24T15:31:00+05:30",
+            entitlement_verified=True, timestamps_verified=True,
+            completed_candles=True,
+            start_time="2026-12-24T09:15:00+05:30",
+            end_time="2026-12-24T15:30:00+05:30")
+        self.assertFalse(result["signal_eligible"])
+        self.assertIn("candle_schedule_mismatch",
+                      result["assessment"]["rejection_reasons"])
+        self.assertFalse(result["assessment"]["gaps_valid"])
+
+
+
 if __name__ == "__main__":
     unittest.main()
