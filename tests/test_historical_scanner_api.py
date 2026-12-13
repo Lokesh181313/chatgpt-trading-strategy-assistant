@@ -36,9 +36,15 @@ class HistoricalScannerApiTests(unittest.TestCase):
             breakout_lookback=20, limit=10
         )
         result = fetch_and_scan_technical_stocks(req)
-        self.assertEqual(result["valid"], 1)
-        self.assertEqual(result["source"], "Groww/FYERS historical API")
-        self.assertEqual(result["all_results"][0]["provider"], "fyers")
+        self.assertEqual(result["valid"], 0)
+        self.assertEqual(result["all_results"], [])
+        self.assertEqual(result["ranked_setups"], [])
+        self.assertIn("quality gate", result["errors"][0]["error"])
+        quality = result["errors"][0]["data_quality"]
+        self.assertFalse(quality["signal_eligible"])
+        self.assertFalse(quality["entitlement_verified"])
+        self.assertIn("entitlement_unverified", quality["rejection_reasons"])
+        self.assertIn("source_time_unverified", quality["rejection_reasons"])
         get_provider.assert_called_once_with("fyers")
 
     @patch("app.get_market_data_provider", return_value=FakeProvider())
