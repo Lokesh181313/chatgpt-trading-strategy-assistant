@@ -310,6 +310,7 @@ class ScanCoordinator:
         counts = {row["status"]: row["n"] for row in rows}
         return {
             "pending": counts.get("PENDING", 0),
+            "claimed": counts.get("CLAIMED", 0),
             "resolved": counts.get("RESOLVED", 0),
             "failed_terminal": counts.get("FAILED", 0),
         }
