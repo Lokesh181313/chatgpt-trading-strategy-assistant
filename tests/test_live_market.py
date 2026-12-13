@@ -60,6 +60,14 @@ class LiveMarketTests(unittest.TestCase):
         store.ingest(normalize_tick("fyers", "NSE:SBIN-EQ", {"lp": 104}))
         self.assertEqual(len(store.alerts()), 1)
 
+    def test_status_reports_transport_connection_separately_from_ticks(self):
+        store = LiveMarketStore()
+        store.set_provider_connection("fyers", True)
+        status = store.status()
+        self.assertTrue(status["connected"])
+        self.assertEqual(status["connected_providers"], ["fyers"])
+        self.assertFalse(status["first_tick_received"])
+
     def test_latest_tick_and_status(self):
         store = LiveMarketStore()
         tick = normalize_tick("groww", "NSE:RELIANCE", {"ltp": 1500})
