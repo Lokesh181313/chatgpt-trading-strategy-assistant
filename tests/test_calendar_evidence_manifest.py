@@ -90,5 +90,46 @@ class CalendarEvidenceManifestTests(unittest.TestCase):
         self.assertEqual(result["reason"], "manifest_version_unsupported")
 
 
+    def test_manifest_schedule_does_not_override_missing_entitlement(self):
+        from calendar_evidence_manifest import assess_historical_data_with_manifest
+        from exchange_session_range import build_expected_candle_times_for_date
+        schedule = build_expected_candle_times_for_date(
+            calendar=self.calendar, segment="NSE_CM",
+            session_date="2026-12-24", interval_minutes=5,
+            trading_day_verified=True, profile="NON_CAS_EQUITY")
+        candles = [{
+            "time": stamp, "open": 100, "high": 101,
+            "low": 99, "close": 100.5, "volume": 1000
+        } for stamp in schedule["expected_candle_times"]]
+        result = assess_historical_data_with_manifest(
+            manifest=self.manifest, calendar=self.calendar,
+            source_documents={self.digest: self.document},
+            interval_minutes=5, provider="fyers", candles=candles,
+            interval="5minute", source_time="2026-12-24T15:25:00+05:30",
+            received_at="2026-12-24T15:31:00+05:30",
+            entitlement_verified=False, timestamps_verified=True,
+            completed_candles=True,
+            start_time="2026-12-24T09:15:00+05:30",
+            end_time="2026-12-24T15:30:00+05:30")
+        self.assertTrue(result["calendar"]["verified"])
+        self.assertFalse(result["signal_eligible"])
+        self.assertIn("entitlement_unverified",
+                      result["assessment"]["rejection_reasons"])
+
+    def test_invalid_manifest_cannot_produce_quality_assessment(self):
+        from calendar_evidence_manifest import assess_historical_data_with_manifest
+        result = assess_historical_data_with_manifest(
+            manifest=self.manifest, calendar=self.calendar,
+            source_documents={}, interval_minutes=5,
+            provider="fyers", candles=[], interval="5minute",
+            source_time=None, received_at=None, entitlement_verified=False,
+            timestamps_verified=False, completed_candles=False,
+            start_time="2026-12-24T09:15:00+05:30",
+            end_time="2026-12-24T15:30:00+05:30")
+        self.assertFalse(result["signal_eligible"])
+        self.assertIsNone(result["assessment"])
+        self.assertEqual(result["reason"], "calendar_manifest_unverified")
+
+
 if __name__ == "__main__":
     unittest.main()
