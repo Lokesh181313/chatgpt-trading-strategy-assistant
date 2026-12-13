@@ -665,6 +665,76 @@ def scan_next_universe_page(req: RotatingUniverseScannerRequest):
             breakout_lookback=req.breakout_lookback, limit=req.limit,
         )
         result = scan_instrument_universe(actual_request)
+        retry_enqueue = scan_coordinator.enqueue_retries(key, result.get("errors", []))
+        retry_claims = scan_coordinator.claim_due_retries(
+            key, limit=min(req.max_symbols, 20), lease_seconds=180
+        )
+        retry_results = []
+        retry_errors = []
+        retry_summary = {
+            "claimed": len(retry_claims), "resolved": 0,
+            "rescheduled": 0, "failed_terminal": 0,
+        }
+        for retry_item in retry_claims:
+            retry_request = UniverseScannerRequest(
+                provider=req.provider, exchange=req.exchange,
+                instrument_type=req.instrument_type, exact_symbol=retry_item["symbol"],
+                offset=0, max_symbols=1, start_time=req.start_time,
+                end_time=req.end_time, interval=req.interval, segment=req.segment,
+                capital=req.capital, risk_percent=req.risk_percent,
+                breakout_lookback=req.breakout_lookback, limit=req.limit,
+            )
+            try:
+                retried = scan_instrument_universe(retry_request)
+                if retried.get("all_results") and not retried.get("errors"):
+                    retry_results.extend(retried["all_results"])
+                    scan_coordinator.finish_retry(retry_item["id"], success=True)
+                    retry_summary["resolved"] += 1
+                else:
+                    item_errors = retried.get("errors", [])
+                    retry_errors.extend(item_errors)
+                    retryable = any(item.get("retryable") is True for item in item_errors)
+                    next_attempt = retry_item["attempts"] + 1
+                    terminal = not retryable or next_attempt >= 5
+                    delay = min(1800, 60 * (2 ** retry_item["attempts"]))
+                    scan_coordinator.finish_retry(
+                        retry_item["id"], success=False,
+                        retry_delay_seconds=delay, terminal=terminal,
+                    )
+                    retry_summary["failed_terminal" if terminal else "rescheduled"] += 1
+            except Exception as exc:
+                next_attempt = retry_item["attempts"] + 1
+                terminal = next_attempt >= 5
+                delay = min(1800, 60 * (2 ** retry_item["attempts"]))
+                scan_coordinator.finish_retry(
+                    retry_item["id"], success=False,
+                    retry_delay_seconds=delay, terminal=terminal,
+                )
+                retry_errors.append({
+                    "symbol": retry_item["symbol"],
+                    "error": f"Retry attempt failed ({type(exc).__name__}).",
+                    "error_category": "unexpected_failure",
+                    "retryable": not terminal,
+                })
+                retry_summary["failed_terminal" if terminal else "rescheduled"] += 1
+        if retry_results:
+            existing_symbols = {item.get("symbol") for item in result.get("all_results", [])}
+            result["all_results"].extend(
+                item for item in retry_results if item.get("symbol") not in existing_symbols
+            )
+            result["valid"] = len(result["all_results"])
+            result["ranked_setups"] = rank_stock_setups(
+                result["all_results"], limit=req.limit
+            )
+        if retry_errors:
+            result.setdefault("errors", []).extend(retry_errors)
+        result["retry_queue"] = {
+            "newly_queued": retry_enqueue["queued"],
+            "processing": retry_summary,
+            "status": scan_coordinator.retry_queue_status(key),
+            "max_attempts": 5,
+            "backoff_seconds": "60, 120, 240, 480, then terminal",
+        }
         observed_total = result.get("universe", {}).get("total")
         universe_changed = observed_total != first_page["total"]
         retryable_error_count = result.get("retryable_error_count", 0)
