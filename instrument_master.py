@@ -19,8 +19,6 @@ from pathlib import Path
 from threading import RLock
 from typing import Any
 
-import ijson
-
 
 GROWW_MASTER_URL = "https://growwapi-assets.groww.in/instruments/instrument.csv"
 FYERS_MASTERS = {
@@ -202,6 +200,74 @@ def parse_groww_csv(content: str) -> list[Instrument]:
     if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
         raise ValueError("Groww instrument CSV is missing expected header columns.")
     return [item for row in reader if (item := normalize_groww_row(row)) is not None]
+
+
+
+def iter_json_object_pairs(stream, chunk_size: int = 65536):
+    """Yield key/value pairs from a top-level JSON object without loading the file."""
+    decoder = json.JSONDecoder()
+    buffer = ""
+    position = 0
+    eof = False
+
+    def fill():
+        nonlocal buffer, position, eof
+        if position:
+            buffer = buffer[position:]
+            position = 0
+        chunk = stream.read(chunk_size)
+        if not chunk:
+            eof = True
+            return
+        buffer += chunk
+
+    def skip_space():
+        nonlocal position
+        while True:
+            while position < len(buffer) and buffer[position].isspace():
+                position += 1
+            if position < len(buffer) or eof:
+                return
+            fill()
+
+    def decode_value():
+        nonlocal position
+        while True:
+            skip_space()
+            try:
+                value, end = decoder.raw_decode(buffer, position)
+                position = end
+                return value
+            except json.JSONDecodeError:
+                if eof:
+                    raise ValueError("Malformed or truncated JSON instrument master.")
+                fill()
+
+    skip_space()
+    if position >= len(buffer) or buffer[position] != "{":
+        raise ValueError("FYERS instrument master must be a JSON object.")
+    position += 1
+    first = True
+    while True:
+        skip_space()
+        if position < len(buffer) and buffer[position] == "}":
+            position += 1
+            return
+        if not first:
+            if position >= len(buffer) or buffer[position] != ",":
+                raise ValueError("Malformed FYERS instrument master object.")
+            position += 1
+            skip_space()
+        key = decode_value()
+        if not isinstance(key, str):
+            raise ValueError("FYERS instrument master keys must be strings.")
+        skip_space()
+        if position >= len(buffer) or buffer[position] != ":":
+            raise ValueError("Malformed FYERS instrument master key/value pair.")
+        position += 1
+        value = decode_value()
+        yield key, value
+        first = False
 
 
 def parse_fyers_json(content: str, master_name: str) -> list[Instrument]:
@@ -397,7 +463,7 @@ class InstrumentMaster:
                         db.execute("DROP TABLE IF EXISTS temp.fyers_collisions")
                         db.execute("CREATE TEMP TABLE fyers_stage(symbol TEXT PRIMARY KEY, payload TEXT NOT NULL)")
                         db.execute("CREATE TEMP TABLE fyers_collisions(symbol TEXT PRIMARY KEY)")
-                        for symbol, row in ijson.kvitems(response, ""):
+                        for symbol, row in iter_json_object_pairs(io.TextIOWrapper(response, encoding="utf-8-sig")):
                             if not isinstance(row, dict):
                                 continue
                             item = normalize_fyers_row(symbol, row, name)
