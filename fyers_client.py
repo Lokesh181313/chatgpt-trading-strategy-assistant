@@ -52,6 +52,7 @@ class FyersClient:
             url,
             headers={
                 "Accept": "application/json",
+                "User-Agent": "Mozilla/5.0 (compatible; MarketIntelligence/1.0; +https://fyers.in)",
                 "Authorization": f"{self.client_id}:{self.access_token}",
             },
             method="GET",
