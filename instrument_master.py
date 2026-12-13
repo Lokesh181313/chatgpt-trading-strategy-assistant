@@ -395,12 +395,13 @@ class InstrumentMaster:
                     batch = cursor.fetchmany(500)
                     if not batch:
                         break
-                    pg.executemany(
-                        """INSERT INTO app_private.market_instrument_master_records(source,symbol,payload)
-                           VALUES(%s,%s,%s::jsonb) ON CONFLICT(source,symbol) DO UPDATE
-                           SET payload=EXCLUDED.payload, updated_at=NOW()""",
-                        [(name, row["symbol"], row["payload"]) for row in batch],
-                    )
+                    with pg.cursor() as cursor:
+                        cursor.executemany(
+                            """INSERT INTO app_private.market_instrument_master_records(source,symbol,payload)
+                               VALUES(%s,%s,%s::jsonb) ON CONFLICT(source,symbol) DO UPDATE
+                               SET payload=EXCLUDED.payload, updated_at=NOW()""",
+                            [(name, row["symbol"], row["payload"]) for row in batch],
+                        )
 
     def _load_groww_cache(self):
         cached = self._load_cache("GROWW")
