@@ -23,10 +23,18 @@ class ProviderRequestController:
     @staticmethod
     def retryable(exc: Exception) -> bool:
         message = str(exc).lower()
+        # Retry only failures that are strongly indicative of a temporary
+        # transport, throttling, or upstream availability problem.
         return any(marker in message for marker in (
-            "http 429", "http 500", "http 502", "http 503", "http 504",
+            "http 408", "http 425", "http 429",
+            "http 500", "http 502", "http 503", "http 504", "http 507",
+            "status code 408", "status code 425", "status code 429",
+            "status code 500", "status code 502", "status code 503",
+            "status code 504", "status code 507",
             "rate limit", "too many requests", "temporarily unavailable",
-            "unable to reach", "timed out",
+            "unable to reach", "timed out", "timeout", "connection reset",
+            "connection aborted", "temporary failure", "service unavailable",
+            "gateway timeout", "bad gateway",
         ))
 
     def _pace(self, provider: str) -> None:
