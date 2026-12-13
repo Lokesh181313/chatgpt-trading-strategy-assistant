@@ -95,16 +95,30 @@ class MainActivity : Activity() {
     private fun showDetailScreen(title: String, loadingMessage: String = "Loading…") {
         currentScreen = "detail"
         root = newRoot()
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-        top.addView(Button(this).apply { text = "‹ Back"; setOnClickListener { showDashboard("Dashboard") } })
-        top.addView(TextView(this).apply {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(android.graphics.Color.rgb(246, 248, 251))
+        }
+        val toolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(12, 8, 12, 8)
+            setBackgroundColor(android.graphics.Color.WHITE)
+            elevation = 6f
+        }
+        toolbar.addView(Button(this).apply {
+            text = "‹  BACK"
+            isAllCaps = false
+            setOnClickListener { showDashboard("Dashboard") }
+        })
+        toolbar.addView(TextView(this).apply {
             text = title
-            textSize = 20f
+            textSize = 19f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(android.graphics.Color.rgb(25, 42, 65))
             setPadding(12, 8, 0, 8)
         })
-        root.addView(top)
+        page.addView(toolbar, LinearLayout.LayoutParams(-1, -2))
         status = TextView(this).apply {
             text = loadingMessage
             textSize = 15f
@@ -117,7 +131,11 @@ class MainActivity : Activity() {
             }
         }
         root.addView(status, LinearLayout.LayoutParams(-1, -2))
-        setScrollableContent(root)
+        page.addView(android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(page)
     }
 
     @Suppress("DEPRECATION")
@@ -402,9 +420,81 @@ class MainActivity : Activity() {
                 Pair(false, "Could not reach FYERS option-chain API.")
             }
             runOnUiThread {
-                status.text = if (result.first) formatFyersOptionChain(result.second)
-                    else "Futures & options chain unavailable: ${result.second}"
+                if (result.first) renderFyersOptionChain(result.second)
+                else status.text = "Futures & options chain unavailable: ${result.second}"
             }
+        }
+    }
+
+    private fun renderFyersOptionChain(body: String) {
+        try {
+            val envelope = JSONObject(body)
+            val data = envelope.optJSONObject("payload")?.optJSONObject("data")
+            val chain = data?.optJSONArray("optionsChain")
+            val expiries = data?.optJSONArray("expiryData")
+            root.removeView(status)
+            addText(root, "NIFTY • OPTIONS SNAPSHOT", 13f)
+            val info = TextView(this).apply {
+                text = "Freshness: ${envelope.optString("freshness", "UNKNOWN")}\\nReceived: ${envelope.optString("received_at", "N/A")}\\nThis is a quote snapshot, not a verified live tick."
+                textSize = 12f
+                setTextColor(android.graphics.Color.rgb(125, 83, 25))
+                setPadding(14, 12, 14, 12)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.rgb(255, 246, 224))
+                    cornerRadius = 14f
+                }
+            }
+            root.addView(info)
+            root.addView(Button(this).apply { text = "Refresh option chain"; setOnClickListener { loadFyersOptionChain() } })
+            if (expiries != null && expiries.length() > 0) {
+                addText(root, "AVAILABLE EXPIRIES", 12f)
+                for (i in 0 until expiries.length()) {
+                    val e = expiries.optJSONObject(i) ?: continue
+                    addActionCard(root, e.optString("date", "Expiry"), "FYERS expiry code: ${e.optString("expiry", "N/A")}") { }
+                }
+            }
+            addText(root, "OPTION CONTRACTS", 12f)
+            if (chain == null || chain.length() == 0) {
+                addText(root, "No option contracts returned. Check FYERS F&O data permissions.")
+                return
+            }
+            for (i in 0 until chain.length()) {
+                val item = chain.optJSONObject(i) ?: continue
+                if (item.optInt("strike_price", -1) < 0) continue
+                val type = item.optString("option_type", "—").uppercase()
+                val isCall = type.contains("CE")
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(16, 14, 16, 14)
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (isCall) android.graphics.Color.rgb(235, 246, 255) else android.graphics.Color.rgb(255, 240, 241))
+                        cornerRadius = 16f
+                        setStroke(1, if (isCall) android.graphics.Color.rgb(190, 220, 245) else android.graphics.Color.rgb(245, 205, 210))
+                    }
+                }
+                val greek = item.optJSONObject("greeks")
+                card.addView(TextView(this).apply {
+                    text = "${item.opt("strike_price")}  •  $type"
+                    textSize = 16f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(android.graphics.Color.rgb(35, 48, 67))
+                })
+                card.addView(TextView(this).apply {
+                    text = "LTP  ${item.opt("ltp") ?: "—"}      OI  ${item.opt("oi") ?: "—"}      OI change  ${item.opt("oich") ?: "—"}"
+                    textSize = 14f
+                    setTextColor(android.graphics.Color.rgb(55, 68, 84))
+                    setPadding(0, 7, 0, 5)
+                })
+                card.addView(TextView(this).apply {
+                    text = "IV  ${greek?.opt("iv") ?: "—"}   Delta  ${greek?.opt("delta") ?: "—"}   Gamma  ${greek?.opt("gamma") ?: "—"}\\nTheta  ${greek?.opt("theta") ?: "—"}   Vega  ${greek?.opt("vega") ?: "—"}"
+                    textSize = 12f
+                    setTextColor(android.graphics.Color.rgb(90, 102, 118))
+                })
+                root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+            }
+            addText(root, "Read-only data. No orders are placed.", 12f)
+        } catch (_: Exception) {
+            status.text = "Could not read FYERS option-chain response. Please refresh and try again."
         }
     }
 
