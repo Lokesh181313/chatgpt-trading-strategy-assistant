@@ -28,6 +28,7 @@ from instrument_master import InstrumentMaster
 from scanner_engine import ScannerInputError, analyze_stock, rank_stock_setups
 from historical_data import HistoricalDataError, normalize_historical_payload
 from data_quality import assess_historical_data_quality
+from candle_completion import assess_candle_completion
 from scan_coordinator import ScanCoordinator
 from postgres_scan_coordinator import PostgresScanCoordinator
 from request_control import controller_from_environment
@@ -473,7 +474,7 @@ def fetch_and_scan_technical_stocks(req: HistoricalScannerRequest):
                     isinstance(response.normalized, dict)
                     and response.normalized.get("timestamps_verified") is True
                 ),
-                completed_candles=False,
+                completed_candles=completion.get('verified') is True and completion.get('completed') is True,
                 gaps_valid=False,
                 start_time=req.start_time,
                 end_time=req.end_time,
@@ -580,6 +581,9 @@ def scan_instrument_universe(req: UniverseScannerRequest):
                 ),
             )
             candles = normalize_historical_payload(req.provider, response.payload)
+            completion = assess_candle_completion(
+                candles=candles, interval=req.interval, requested_end=req.end_time
+            )
             quality = assess_historical_data_quality(
                 provider=req.provider,
                 candles=candles,
