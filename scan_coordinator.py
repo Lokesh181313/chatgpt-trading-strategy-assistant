@@ -42,6 +42,21 @@ class ScanCoordinator:
                     ON scan_history(scan_key, id DESC);
                 CREATE INDEX IF NOT EXISTS idx_scan_history_id
                     ON scan_history(id DESC);
+                CREATE TABLE IF NOT EXISTS scan_retry_queue (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    scan_key TEXT NOT NULL,
+                    symbol TEXT NOT NULL,
+                    error_category TEXT NOT NULL,
+                    error_message TEXT NOT NULL,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'PENDING',
+                    next_retry_at TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(scan_key, symbol)
+                );
+                CREATE INDEX IF NOT EXISTS idx_scan_retry_due
+                    ON scan_retry_queue(status, next_retry_at, id);
             """)
             db.execute("""
                 DELETE FROM scan_history WHERE id NOT IN
@@ -143,6 +158,113 @@ class ScanCoordinator:
             "duplicates_suppressed": max(0, len(results) - len(rows)),
             "history_size": size,
             "error_count": len(errors),
+        }
+
+
+    def enqueue_retries(
+        self, scan_key: str, errors: list[dict],
+        retry_delay_seconds: int = 60,
+    ) -> dict:
+        """Persist retryable instrument failures without storing credentials or request payloads."""
+        if retry_delay_seconds < 0:
+            raise ValueError("retry_delay_seconds must be non-negative")
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat()
+        next_retry = (now_dt.timestamp() + retry_delay_seconds)
+        next_retry_at = datetime.fromtimestamp(next_retry, timezone.utc).isoformat()
+        rows = []
+        for item in errors:
+            symbol = str(item.get("symbol", "")).strip()
+            if not symbol or item.get("retryable") is not True:
+                continue
+            rows.append((
+                scan_key, symbol,
+                str(item.get("error_category", "transient_provider_failure"))[:80],
+                str(item.get("error", "Temporary scan failure."))[:500],
+                next_retry_at, now, now,
+            ))
+        with self._lock, self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for row in rows:
+                db.execute("""
+                    INSERT INTO scan_retry_queue(
+                        scan_key,symbol,error_category,error_message,
+                        next_retry_at,created_at,updated_at
+                    ) VALUES(?,?,?,?,?,?,?)
+                    ON CONFLICT(scan_key,symbol) DO UPDATE SET
+                        error_category=excluded.error_category,
+                        error_message=excluded.error_message,
+                        status='PENDING',
+                        next_retry_at=excluded.next_retry_at,
+                        updated_at=excluded.updated_at
+                """, row)
+            db.commit()
+        return {"queued": len(rows), "ignored_non_retryable": len(errors) - len(rows)}
+
+    def due_retries(self, scan_key: str, limit: int = 50) -> list[dict]:
+        """Return due retry metadata; callers must claim/complete before dispatch."""
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as db:
+            rows = db.execute("""
+                SELECT id,scan_key,symbol,error_category,error_message,
+                       attempts,status,next_retry_at
+                FROM scan_retry_queue
+                WHERE scan_key=? AND status='PENDING' AND next_retry_at<=?
+                ORDER BY next_retry_at,id LIMIT ?
+            """, (scan_key, now, limit)).fetchall()
+        return [dict(row) for row in rows]
+
+    def finish_retry(
+        self, retry_id: int, *, success: bool,
+        retry_delay_seconds: int = 60, terminal: bool = False,
+    ) -> bool:
+        """Mark a retry complete, schedule another attempt, or terminate it."""
+        if retry_id < 1 or retry_delay_seconds < 0:
+            raise ValueError("retry_id must be positive and delay non-negative")
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat()
+        next_retry = datetime.fromtimestamp(
+            now_dt.timestamp() + retry_delay_seconds, timezone.utc
+        ).isoformat()
+        status = "RESOLVED" if success else "FAILED" if terminal else "PENDING"
+        with self._lock, self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT attempts FROM scan_retry_queue WHERE id=?", (retry_id,)
+            ).fetchone()
+            if row is None:
+                db.rollback()
+                return False
+            db.execute("""
+                UPDATE scan_retry_queue
+                SET attempts=?,status=?,next_retry_at=?,updated_at=?
+                WHERE id=?
+            """, (
+                row["attempts"] + (0 if success or terminal else 1),
+                status, next_retry, now, retry_id,
+            ))
+            db.commit()
+        return True
+
+    def retry_queue_status(self, scan_key: str | None = None) -> dict:
+        with self._connect() as db:
+            if scan_key:
+                rows = db.execute("""
+                    SELECT status,COUNT(*) AS n FROM scan_retry_queue
+                    WHERE scan_key=? GROUP BY status
+                """, (scan_key,)).fetchall()
+            else:
+                rows = db.execute("""
+                    SELECT status,COUNT(*) AS n FROM scan_retry_queue
+                    GROUP BY status
+                """).fetchall()
+        counts = {row["status"]: row["n"] for row in rows}
+        return {
+            "pending": counts.get("PENDING", 0),
+            "resolved": counts.get("RESOLVED", 0),
+            "failed_terminal": counts.get("FAILED", 0),
         }
 
     def history(self, limit: int = 100, scan_key: str | None = None) -> list[dict]:
