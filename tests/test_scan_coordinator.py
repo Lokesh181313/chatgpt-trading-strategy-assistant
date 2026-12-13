@@ -130,7 +130,7 @@ class ScanCoordinatorTests(unittest.TestCase):
             by_symbol["NSE:BBB-EQ"]["id"], success=False, terminal=True
         ))
         status = self.coordinator.retry_queue_status(key)
-        self.assertEqual(status, {"pending": 0, "resolved": 1, "failed_terminal": 1})
+        self.assertEqual(status, {"pending": 0, "claimed": 0, "resolved": 1, "failed_terminal": 1})
 
     def test_retry_queue_reschedules_nonterminal_failure(self):
         key = self.coordinator.key("fyers", "NSE", "EQUITY", None)
