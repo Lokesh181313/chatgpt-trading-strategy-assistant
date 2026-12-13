@@ -297,6 +297,7 @@ class InstrumentMaster:
         self.timeout = timeout
         self._lock = RLock()
         self._db_path = self.cache_dir / "instruments.sqlite3"
+        self._postgres_enabled = bool(os.getenv("DATABASE_URL", "").strip())
         self._records: dict[str, dict[str, Instrument]] = {}
         self._source_status: dict[str, dict] = {}
         self._init_db()
@@ -338,7 +339,23 @@ class InstrumentMaster:
             """)
             db.execute("CREATE INDEX IF NOT EXISTS idx_instruments_source_symbol ON instruments(source, symbol)")
 
+    def _pg_connect(self):
+        try:
+            import psycopg
+        except ImportError as exc:
+            raise RuntimeError("PostgreSQL driver is required when DATABASE_URL is configured.") from exc
+        return psycopg.connect(os.environ["DATABASE_URL"].strip(), connect_timeout=10, sslmode="require")
+
     def _load_db_status(self):
+        if self._postgres_enabled:
+            with self._pg_connect() as db:
+                rows = db.execute(
+                    "SELECT source, status_json FROM app_private.market_instrument_master_status"
+                ).fetchall()
+            for row in rows:
+                value = row[1]
+                self._source_status[row[0]] = value if isinstance(value, dict) else json.loads(value)
+            return
         with self._db() as db:
             for row in db.execute("SELECT source, status_json FROM instrument_source_status"):
                 try:
@@ -348,12 +365,42 @@ class InstrumentMaster:
 
     def _set_source_status(self, name: str, status: dict):
         self._source_status[name] = status
+        if self._postgres_enabled:
+            with self._pg_connect() as db:
+                db.execute(
+                    """INSERT INTO app_private.market_instrument_master_status(source,status_json)
+                       VALUES(%s,%s::jsonb) ON CONFLICT(source) DO UPDATE
+                       SET status_json=EXCLUDED.status_json, updated_at=NOW()""",
+                    (name, json.dumps(status, separators=(",", ":"))),
+                )
+            return
         with self._db() as db:
             db.execute(
                 "INSERT INTO instrument_source_status(source,status_json) VALUES(?,?) "
                 "ON CONFLICT(source) DO UPDATE SET status_json=excluded.status_json",
                 (name, json.dumps(status, separators=(",", ":"))),
             )
+
+    def _persist_sqlite_source_to_postgres(self, name: str):
+        """Copy one completed local staging source to durable Neon storage in bounded batches."""
+        if not self._postgres_enabled:
+            return
+        with self._pg_connect() as pg:
+            pg.execute("DELETE FROM app_private.market_instrument_master_records WHERE source=%s", (name,))
+            with self._db() as local:
+                cursor = local.execute(
+                    "SELECT symbol, payload FROM instruments WHERE source=? ORDER BY symbol", (name,)
+                )
+                while True:
+                    batch = cursor.fetchmany(500)
+                    if not batch:
+                        break
+                    pg.executemany(
+                        """INSERT INTO app_private.market_instrument_master_records(source,symbol,payload)
+                           VALUES(%s,%s,%s::jsonb) ON CONFLICT(source,symbol) DO UPDATE
+                           SET payload=EXCLUDED.payload, updated_at=NOW()""",
+                        [(name, row["symbol"], row["payload"]) for row in batch],
+                    )
 
     def _load_groww_cache(self):
         cached = self._load_cache("GROWW")
@@ -410,6 +457,7 @@ class InstrumentMaster:
                     "INSERT OR REPLACE INTO instruments(source,symbol,payload) VALUES(?,?,?)",
                     [(name, item.symbol, json.dumps(item.to_dict(), separators=(",", ":"))) for item in by_symbol.values()],
                 )
+            self._persist_sqlite_source_to_postgres(name)
         else:
             self._records[name] = by_symbol
         self._set_source_status(name, {
@@ -519,6 +567,13 @@ class InstrumentMaster:
         return self.status()
 
     def _source_count(self, name: str) -> int:
+        if self._postgres_enabled:
+            with self._pg_connect() as db:
+                row = db.execute(
+                    "SELECT COUNT(*) FROM app_private.market_instrument_master_records WHERE source=%s",
+                    (name,),
+                ).fetchone()
+            return row[0]
         with self._db() as db:
             return db.execute("SELECT COUNT(*) FROM instruments WHERE source=?", (name,)).fetchone()[0]
 
@@ -543,14 +598,28 @@ class InstrumentMaster:
         for name in FYERS_MASTERS:
             if provider and provider.lower() != "fyers":
                 continue
-            with self._db() as db:
-                cursor = db.execute("SELECT payload FROM instruments WHERE source=?", (name,))
-                while True:
-                    rows = cursor.fetchmany(250)
-                    if not rows:
-                        break
-                    for row in rows:
-                        yield Instrument(**json.loads(row["payload"]))
+            if self._postgres_enabled:
+                with self._pg_connect() as db:
+                    with db.cursor(name=f"instrument_{name.lower()}") as cursor:
+                        cursor.execute(
+                            "SELECT payload::text FROM app_private.market_instrument_master_records WHERE source=%s ORDER BY symbol",
+                            (name,),
+                        )
+                        while True:
+                            rows = cursor.fetchmany(250)
+                            if not rows:
+                                break
+                            for row in rows:
+                                yield Instrument(**json.loads(row[0]))
+            else:
+                with self._db() as db:
+                    cursor = db.execute("SELECT payload FROM instruments WHERE source=?", (name,))
+                    while True:
+                        rows = cursor.fetchmany(250)
+                        if not rows:
+                            break
+                        for row in rows:
+                            yield Instrument(**json.loads(row["payload"]))
         if provider is None or provider.lower() == "groww":
             for records in self._records.values():
                 yield from records.values()
