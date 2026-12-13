@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from data_quality import assess_historical_data_quality, validate_expected_candle_schedule
+from data_quality import assess_historical_data_quality, validate_expected_candle_schedule\nfrom exchange_sessions import build_expected_candle_times
 
 
 class HistoricalDataQualityTests(unittest.TestCase):
@@ -94,6 +94,21 @@ class HistoricalDataQualityTests(unittest.TestCase):
         self.assertFalse(result.signal_eligible)
         self.assertIn("source_time_unverified", result.rejection_reasons)
         self.assertIn("requested_range_unverified", result.rejection_reasons)
+
+    def test_build_expected_candle_starts_for_explicit_session_window(self):
+        times = build_expected_candle_times(
+            session_windows=[{"open": "2026-12-10T09:15:00+05:30", "close": "2026-12-10T09:30:00+05:30"}],
+            interval_minutes=5,
+        )
+        self.assertEqual(len(times), 3)
+        self.assertTrue(times[0].endswith("03:45:00+00:00"))
+
+    def test_build_expected_schedule_rejects_naive_or_uneven_window(self):
+        with self.assertRaises(ValueError):
+            build_expected_candle_times(
+                session_windows=[{"open": "2026-12-10T09:15:00", "close": "2026-12-10T09:31:00"}],
+                interval_minutes=5,
+            )
 
     def test_expected_schedule_detects_missing_candle(self):
         result = validate_expected_candle_schedule(
