@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import os
 
+from scan_alerts import has_verified_alert_quality
+
 
 class PrivateFCMDispatcher:
     def __init__(self, alert_store, device_registry, http_post=None,
@@ -74,6 +76,8 @@ class PrivateFCMDispatcher:
         alert = self.alert_store.get_alert_by_fingerprint(outbox_row["alert_fingerprint"])
         if alert is None:
             raise ValueError("Referenced scan alert no longer exists")
+        if not has_verified_alert_quality(alert):
+            raise ValueError("Alert data quality is not verified; notification was blocked")
         devices = self.device_registry.get_tokens_for_user(outbox_row["user_id"])
         if not devices:
             return {"status": "NOT_CONFIGURED", "sent_devices": 0}
