@@ -63,20 +63,35 @@ class ScanCoordinator:
         ])
 
     def reserve_page(self, key: str, total: int, batch_size: int) -> dict[str, Any]:
+        """Preview the next page without advancing the durable cursor."""
         if total < 0 or batch_size < 1:
             raise ValueError("total must be non-negative and batch_size positive")
+        with self._lock, self._connect() as db:
+            row = db.execute(
+                "SELECT next_offset FROM scan_cursors WHERE scan_key=?", (key,)
+            ).fetchone()
+        if total == 0:
+            offset, page_limit, next_offset = 0, batch_size, 0
+        else:
+            offset = (row["next_offset"] if row else 0) % total
+            page_limit = min(batch_size, total - offset)
+            next_offset = 0 if offset + page_limit >= total else offset + page_limit
+        return {"offset": offset, "limit": page_limit, "next_offset": next_offset}
+
+    def commit_page(self, key: str, offset: int, next_offset: int) -> bool:
+        """Advance only after a page completed; compare-and-set prevents stale commits."""
+        if offset < 0 or next_offset < 0:
+            raise ValueError("page offsets must be non-negative")
         now = datetime.now(timezone.utc).isoformat()
         with self._lock, self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 "SELECT next_offset FROM scan_cursors WHERE scan_key=?", (key,)
             ).fetchone()
-            if total == 0:
-                offset, page_limit, next_offset = 0, batch_size, 0
-            else:
-                offset = (row["next_offset"] if row else 0) % total
-                page_limit = min(batch_size, total - offset)
-                next_offset = 0 if offset + page_limit >= total else offset + page_limit
+            current = row["next_offset"] if row else 0
+            if current != offset:
+                db.rollback()
+                return False
             db.execute("""
                 INSERT INTO scan_cursors(scan_key,next_offset,updated_at)
                 VALUES(?,?,?)
@@ -84,7 +99,7 @@ class ScanCoordinator:
                     next_offset=excluded.next_offset, updated_at=excluded.updated_at
             """, (key, next_offset, now))
             db.commit()
-        return {"offset": offset, "limit": page_limit, "next_offset": next_offset}
+        return True
 
     def record(self, scan_key: str, results: list[dict], errors: list[dict]) -> dict:
         now = datetime.now(timezone.utc).isoformat()
