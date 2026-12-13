@@ -15,6 +15,45 @@ Build a disciplined Indian-market research and decision-support platform that co
 - Do not label a REST snapshot as live. Live requires authenticated stream connectivity plus an actual tick with a trustworthy exchange timestamp and freshness check.
 - Keep free-tier constraints visible. Do not add paid services or upgrade plans without approval.
 
+
+## 1A. Selectivity-first mandate (owner requirement, 2026-12-13)
+
+The system optimizes for selectivity and capital preservation, not number of trades or alerts.
+
+- Daily eligible trade count is variable: zero, one, two, three, or more only when each independent candidate passes every mandatory gate. There is no daily trade quota or target.
+- Zero qualified setups is a successful system outcome: show **NO TRADE TODAY**, explain which gates failed, and do not manufacture a candidate.
+- One genuinely strong setup is sufficient; multiple setups are allowed only when each independently passes and combined portfolio/sector/correlation risk remains within limits.
+- Do not lower thresholds late in the session, after missed trades, after a loss, or to satisfy a daily activity expectation.
+- A setup may be "watching" or "forming" but is not "entry triggered" until the predefined trigger occurs on valid, fresh data.
+- "Perfect trade" is not a measurable or promiseable state. Use "qualified setup" with explicit evidence, risk and invalidation. Even a qualified setup can lose or gap through a stop.
+- No trade is guaranteed loss-free. The objective is to avoid preventable losses, cap planned risk, and reject poor reward-to-risk setups. Disclose residual gap, slippage, liquidity and event risks.
+- Separate trading from investing. Long-term stock/fund candidates must pass a distinct investment thesis, valuation, quality, risk, time-horizon and diversification review. Do not force a daily investment purchase.
+- Recommendations must be ranked by evidence quality and expected net payoff/risk, not by excitement, headline tone or raw technical score. Never present a confluence score as a win probability.
+- The user may choose to act on or ignore any research alert. App remains read-only; no orders are placed.
+
+### Mandatory trade qualification gates
+
+1. Instrument, exchange, segment, expiry/lot size and tradability verified.
+2. Market data is authenticated, fresh, complete enough for the strategy and correctly timestamped.
+3. Market regime and sector context are suitable for the setup.
+4. Catalyst/news facts are verified when the thesis relies on an event; otherwise state that the setup is purely technical/fundamental.
+5. Price structure and participation confirm the thesis; no headline-only entry.
+6. A precise trigger, invalidation, stop, target, time stop and exit plan are defined.
+7. Net reward/risk remains acceptable after realistic costs, spread and slippage.
+8. Position size and total portfolio exposure satisfy the approved risk budget.
+9. No unresolved event, liquidity, volatility, data-quality or concentration veto applies.
+10. If any mandatory gate fails or is unknown, decision is **NO TRADE** or **WAIT**, not BUY.
+
+### Investment qualification gates
+
+1. Scheme/security identity, data source and reporting dates verified.
+2. Business/fund quality and durable thesis supported by dated evidence.
+3. Financial strength, valuation, governance, risk and major downside scenarios reviewed.
+4. Long-term return/risk, drawdown, benchmark, costs and portfolio overlap assessed.
+5. Investment horizon, liquidity needs, diversification and concentration fit assessed.
+6. Thesis invalidation and review triggers documented.
+7. If evidence or valuation is not compelling, decision is **WATCH / WAIT**, not INVEST.
+
 ## 2. Scope: asset classes are separate workflows
 
 1. **Cash equities (NSE/BSE):** universe discovery, liquidity/quality filters, corporate actions, fundamentals, news, technicals, market breadth, event risk, and trade plans.
