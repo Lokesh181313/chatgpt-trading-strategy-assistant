@@ -131,5 +131,16 @@ class CalendarEvidenceManifestTests(unittest.TestCase):
         self.assertEqual(result["reason"], "calendar_manifest_unverified")
 
 
+    def test_uppercase_manifest_digest_matches_lowercase_document_key(self):
+        manifest = json.loads(json.dumps(self.manifest))
+        manifest["date_evidence"][0]["source_sha256"] = self.digest.upper()
+        manifest["date_evidence"][1]["source_sha256"] = self.digest.upper()
+        result = load_calendar_evidence_manifest(
+            manifest, calendar=self.calendar,
+            source_documents={self.digest: self.document}, interval_minutes=5)
+        self.assertTrue(result["verified"])
+        self.assertEqual(len(result["expected_candle_times"]), 75)
+
+
 if __name__ == "__main__":
     unittest.main()
