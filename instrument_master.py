@@ -389,15 +389,15 @@ class InstrumentMaster:
         with self._pg_connect() as pg:
             pg.execute("DELETE FROM app_private.market_instrument_master_records WHERE source=%s", (name,))
             with self._db() as local:
-                cursor = local.execute(
+                local_cursor = local.execute(
                     "SELECT symbol, payload FROM instruments WHERE source=? ORDER BY symbol", (name,)
                 )
                 while True:
-                    batch = cursor.fetchmany(500)
+                    batch = local_cursor.fetchmany(500)
                     if not batch:
                         break
-                    with pg.cursor() as cursor:
-                        cursor.executemany(
+                    with pg.cursor() as pg_cursor:
+                        pg_cursor.executemany(
                             """INSERT INTO app_private.market_instrument_master_records(source,symbol,payload)
                                VALUES(%s,%s,%s::jsonb) ON CONFLICT(source,symbol) DO UPDATE
                                SET payload=EXCLUDED.payload, updated_at=NOW()""",
