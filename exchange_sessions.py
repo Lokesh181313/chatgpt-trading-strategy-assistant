@@ -84,3 +84,62 @@ def resolve_regular_session_windows(
     if not isinstance(windows, list) or not windows:
         return {"status": "UNKNOWN", "session_windows": [], "reason": "session_profile_not_available"}
     return {"status": "REGULAR_SESSION", "session_windows": windows, "reason": "explicit_profile_and_trading_day_verified"}
+
+
+def build_expected_candle_times_for_date(
+    *, calendar: dict[str, Any], segment: str, session_date: str,
+    interval_minutes: int, trading_day_verified: bool,
+    profile: str | None = None, security_group: str | None = None,
+) -> dict[str, Any]:
+    """Build a date-specific schedule only from explicit calendar evidence.
+
+    The caller must independently verify ordinary trading-day status and pass
+    the correct product/session profile. Special-session security groups are
+    selected explicitly; ambiguous multi-profile sessions fail closed.
+    """
+    resolved = resolve_calendar_date(calendar=calendar, segment=segment, session_date=session_date)
+    if resolved["status"] == "CLOSED":
+        return {**resolved, "expected_candle_times": []}
+
+    windows: list[dict[str, str]] = []
+    if resolved["status"] == "SPECIAL_SESSION":
+        available = resolved.get("session_windows", [])
+        if security_group is not None:
+            available = [w for w in available if w.get("security_group") == security_group]
+        if len(available) != 1:
+            return {"status": "UNKNOWN", "expected_candle_times": [], "reason": "special_session_profile_ambiguous_or_missing"}
+        windows = available
+    else:
+        if trading_day_verified is not True:
+            return {"status": "UNKNOWN", "expected_candle_times": [], "reason": "trading_day_not_verified"}
+        if not isinstance(profile, str) or not profile:
+            return {"status": "UNKNOWN", "expected_candle_times": [], "reason": "session_profile_missing"}
+        segments = calendar.get("segments", {})
+        config = segments.get(segment, {}) if isinstance(segments, dict) else {}
+        profiles = config.get("regular_session_profiles", {}) if isinstance(config, dict) else {}
+        profile_windows = profiles.get(profile) if isinstance(profiles, dict) else None
+        if not isinstance(profile_windows, list) or not profile_windows:
+            return {"status": "UNKNOWN", "expected_candle_times": [], "reason": "session_profile_not_available"}
+        from datetime import date, time
+        try:
+            day = date.fromisoformat(session_date)
+            for window in profile_windows:
+                start = time.fromisoformat(window["open"])
+                end = time.fromisoformat(window["close"])
+                if window.get("timezone") != calendar.get("timezone"):
+                    raise ValueError("Session timezone does not match calendar timezone.")
+                zone = __import__("zoneinfo").ZoneInfo(window["timezone"])
+                windows.append({
+                    "open": datetime.combine(day, start, zone).isoformat(),
+                    "close": datetime.combine(day, end, zone).isoformat(),
+                })
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
+            return {"status": "UNKNOWN", "expected_candle_times": [], "reason": "regular_session_window_invalid"}
+
+    try:
+        expected = build_expected_candle_times(session_windows=windows, interval_minutes=interval_minutes)
+    except ValueError as exc:
+        return {"status": "UNKNOWN", "expected_candle_times": [], "reason": "session_schedule_invalid", "detail": str(exc)}
+    return {"status": resolved["status"] if resolved["status"] == "SPECIAL_SESSION" else "REGULAR_SESSION",
+            "expected_candle_times": expected, "session_windows": windows,
+            "reason": "explicit_versioned_calendar_schedule"}
