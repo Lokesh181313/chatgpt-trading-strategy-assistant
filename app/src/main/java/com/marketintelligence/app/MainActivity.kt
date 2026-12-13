@@ -236,8 +236,8 @@ class MainActivity : Activity() {
         }
         root.addView(notice)
         addText(root, "MARKET", 12f)
-        addActionCard(root, "Live market", "NIFTY, BANK NIFTY and selected NSE stocks", ::loadLiveMarketDashboard)
-        addActionCard(root, "Futures & options", "NIFTY option chain, CE/PE, expiry, OI and Greeks", ::loadFyersOptionChain)
+        addActionCard(root, "Market quotes • snapshot", "REST quote snapshot — not a verified live feed", ::loadLiveMarketDashboard)
+        addActionCard(root, "Options chain • snapshot", "REST option-chain snapshot — not live ticks", ::loadFyersOptionChain)
         addText(root, "SCANNERS & ALERTS", 12f)
         addActionCard(root, "Market scanner history", "Review saved scanner results") {
             showDetailScreen("Scanner history")
@@ -310,9 +310,9 @@ class MainActivity : Activity() {
             val normalized = json.optJSONObject("normalized")
             val quotes = normalized?.optJSONArray("quotes")
             root.removeView(status)
-            addText(root, "FYERS MARKET SNAPSHOT", 13f)
+            addText(root, "FYERS MARKET DATA • REST SNAPSHOT • NOT LIVE", 13f)
             val freshness = TextView(this).apply {
-                text = "Freshness: ${normalized?.optString("freshness", "UNKNOWN")} • Snapshot received: ${json.optString("received_at", "N/A")}\nQuote snapshot time is not the last-trade time."
+                text = "SOURCE: FYERS REST QUOTES\nDATA STATUS: SNAPSHOT — NOT LIVE\nFreshness: ${normalized?.optString("freshness", "UNKNOWN")}\nReceived: ${json.optString("received_at", "N/A")}\nReceipt time is not the exchange last-trade time."
                 textSize = 12f
                 setTextColor(android.graphics.Color.rgb(125, 83, 25))
                 setPadding(14, 12, 14, 12)
@@ -347,7 +347,7 @@ class MainActivity : Activity() {
                 })
                 val change = item.optDouble("change_percent", 0.0)
                 card.addView(TextView(this).apply {
-                    text = "LTP  ₹${item.opt("last_price") ?: "N/A"}     ${if (change >= 0) "+" else ""}${item.opt("change_percent") ?: "N/A"}%"
+                    text = "SNAPSHOT LTP  ₹${item.opt("last_price") ?: "N/A"}     ${if (change >= 0) "+" else ""}${item.opt("change_percent") ?: "N/A"}%"
                     textSize = 19f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     setTextColor(if (change >= 0) android.graphics.Color.rgb(20, 130, 83) else android.graphics.Color.rgb(190, 55, 55))
@@ -433,9 +433,9 @@ class MainActivity : Activity() {
             val chain = data?.optJSONArray("optionsChain")
             val expiries = data?.optJSONArray("expiryData")
             root.removeView(status)
-            addText(root, "NIFTY • OPTIONS SNAPSHOT", 13f)
+            addText(root, "NIFTY OPTIONS • REST SNAPSHOT • NOT LIVE", 13f)
             val info = TextView(this).apply {
-                text = "Freshness: ${envelope.optString("freshness", "UNKNOWN")}\nReceived: ${envelope.optString("received_at", "N/A")}\nThis is a quote snapshot, not a verified live tick."
+                text = "SOURCE: FYERS REST OPTION CHAIN\nDATA STATUS: SNAPSHOT — NOT LIVE\nFreshness: ${envelope.optString("freshness", "UNKNOWN")}\nReceived: ${envelope.optString("received_at", "N/A")}\nReceipt time is not the exchange last-trade time."
                 textSize = 12f
                 setTextColor(android.graphics.Color.rgb(125, 83, 25))
                 setPadding(14, 12, 14, 12)
@@ -480,7 +480,7 @@ class MainActivity : Activity() {
                     setTextColor(android.graphics.Color.rgb(35, 48, 67))
                 })
                 card.addView(TextView(this).apply {
-                    text = "LTP  ${item.opt("ltp") ?: "—"}\nOPEN INTEREST  ${item.opt("oi") ?: "—"}\nOI CHANGE  ${item.opt("oich") ?: "—"}"
+                    text = "SNAPSHOT LTP  ${item.opt("ltp") ?: "—"}\nOPEN INTEREST  ${item.opt("oi") ?: "—"}\nOI CHANGE  ${item.opt("oich") ?: "—"}"
                     textSize = 14f
                     setTextColor(android.graphics.Color.rgb(55, 68, 84))
                     setPadding(0, 7, 0, 5)
