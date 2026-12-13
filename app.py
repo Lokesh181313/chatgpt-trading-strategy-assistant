@@ -501,6 +501,8 @@ def fetch_and_scan_technical_stocks(req: HistoricalScannerRequest):
         "requested": len(req.items),
         "valid": len(results),
         "errors": errors,
+        "retryable_error_count": sum(1 for item in errors if item.get("retryable") is True),
+        "permanent_error_count": sum(1 for item in errors if item.get("retryable") is False),
         "ranked_setups": rank_stock_setups(results, limit=req.limit),
         "all_results": results,
         "source": "Groww/FYERS historical API",
