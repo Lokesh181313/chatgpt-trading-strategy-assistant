@@ -11,6 +11,14 @@ class FakeCredentials:
         return None
 
 
+VERIFIED_EVIDENCE = {"data_quality": {
+    "quality_status": "VERIFIED", "signal_eligible": True,
+    "entitlement_verified": True, "timestamps_valid": True,
+    "completed_candles": True, "gaps_valid": True,
+    "ohlcv_valid": True, "range_valid": True,
+}}
+
+
 class FakeAlertStore:
     def get_alert_by_fingerprint(self, fingerprint):
         if fingerprint != "known":
@@ -18,6 +26,7 @@ class FakeAlertStore:
         return {
             "fingerprint": "known", "symbol": "RELIANCE",
             "signal": "BUY_WATCH", "severity": "HIGH", "score": 84,
+            "evidence": VERIFIED_EVIDENCE,
         }
 
 
@@ -56,6 +65,23 @@ class FCMDispatcherTests(unittest.TestCase):  # topic broadcasts require an expl
         self.assertEqual(kwargs["json"]["message"]["data"]["data_freshness"], "HISTORICAL")
         self.assertIn("Manual review required", kwargs["json"]["message"]["notification"]["body"])
         self.assertEqual(kwargs["timeout"], 10)
+
+    def test_unverified_alert_is_blocked_before_fcm_send(self):
+        post = Mock()
+        class UnverifiedAlerts:
+            def get_alert_by_fingerprint(self, fingerprint):
+                return {"fingerprint": "known", "symbol": "RELIANCE",
+                        "signal": "BUY_WATCH", "severity": "HIGH", "score": 84,
+                        "evidence": {}}
+        dispatcher = FCMTopicDispatcher(
+            UnverifiedAlerts(),
+            '{"type":"service_account","client_email":"svc@example.invalid","private_key":"test-private-key"}',
+            "project-123", "market-alerts", broadcast_ack=True,
+            credentials_factory=lambda info: FakeCredentials(), http_post=post,
+        )
+        with self.assertRaisesRegex(ValueError, "quality is not verified"):
+            dispatcher({"alert_fingerprint": "known"})
+        post.assert_not_called()
 
     def test_missing_alert_fails_without_sending(self):
         post = Mock()
