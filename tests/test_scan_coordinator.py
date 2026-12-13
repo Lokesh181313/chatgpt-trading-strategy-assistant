@@ -146,6 +146,16 @@ class ScanCoordinatorTests(unittest.TestCase):
         self.assertEqual(again["status"], "CLAIMED")
 
 
+
+    def test_duplicate_enqueue_does_not_reset_pending_retry_delay_or_claim(self):
+        key = self.coordinator.key("fyers", "NSE", "EQUITY", None)
+        error = {"symbol": "NSE:AAA-EQ", "retryable": True, "error": "timeout"}
+        self.coordinator.enqueue_retries(key, [error], retry_delay_seconds=300)
+        self.coordinator.enqueue_retries(key, [error], retry_delay_seconds=0)
+        self.assertEqual(self.coordinator.due_retries(key), [])
+        claimed = self.coordinator.claim_due_retries(key)
+        self.assertEqual(len(claimed), 0)
+
     def test_retry_claim_is_exclusive_and_requires_claim_to_finish(self):
         key = self.coordinator.key("fyers", "NSE", "EQUITY", None)
         self.coordinator.enqueue_retries(key, [
