@@ -57,7 +57,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       TEST_DATABASE_URL: ${{ secrets.NEON_SCAN_TEST_DATABASE_URL }}
-      TEST_DATABASE_SCHEMA: app_private_scan_test
+      # Isolate every run/attempt so parallel jobs cannot truncate each other's tables.
+      TEST_DATABASE_SCHEMA: app_private_scan_test_${{ github.run_id }}_${{ github.run_attempt }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
