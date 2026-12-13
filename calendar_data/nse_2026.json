@@ -12,7 +12,11 @@
     "cash_muhurat_source": "https://archives.nseindia.com/content/circulars/CMTR76941.pdf",
     "fo_muhurat_circular": "NSE/FAOP/76940 dated 2026-10-19",
     "fo_muhurat_source": "https://archives.nseindia.com/content/circulars/FAOP76940.pdf",
-    "january_15_additional_holiday": "NSE/FAOP/72262 dated 2026-01-12 (Municipal Corporation Election - Maharashtra); NSE official calendar page also lists 15-Jan-2026 for Equities."
+    "january_15_additional_holiday": "NSE/FAOP/72262 dated 2026-01-12 (Municipal Corporation Election - Maharashtra); NSE official calendar page also lists 15-Jan-2026 for Equities.",
+    "cash_additional_holiday": "NSE/CMTR/72260 dated 2026-01-12",
+    "cash_additional_holiday_source": "https://nsearchives.nseindia.com/content/circulars/CMTR72260.pdf",
+    "fo_additional_holiday": "NSE/FAOP/72262 dated 2026-01-12",
+    "fo_additional_holiday_source": "https://nsearchives.nseindia.com/content/circulars/FAOP72262.pdf"
   },
   "segments": {
     "NSE_CM": {
@@ -40,11 +44,18 @@
           "sessions": [
             {
               "open": "2026-11-08T14:20:00+05:30",
+              "close": "2026-11-08T15:15:00+05:30",
+              "type": "continuous_trading",
+              "security_group": "CAS"
+            },
+            {
+              "open": "2026-11-08T14:20:00+05:30",
               "close": "2026-11-08T15:30:00+05:30",
-              "type": "continuous_trading"
+              "type": "continuous_trading",
+              "security_group": "NON_CAS"
             }
           ],
-          "note": "Pre-open and closing-auction phases are not represented as continuous candle windows."
+          "note": "NSE circular distinguishes CAS securities (continuous trading ends 15:15) and non-CAS securities (ends 15:30); do not merge these windows for one instrument."
         }
       ]
     },
@@ -85,6 +96,7 @@
     "This is a versioned 2026 NSE fixture, not a live-updating calendar.",
     "Weekend and ad-hoc closure rules are not inferred here.",
     "BSE and other exchanges/segments require their own independently sourced calendars.",
-    "Session phases other than explicitly listed continuous_trading are excluded."
+    "Session phases other than explicitly listed continuous_trading are excluded.",
+    "NSE CM Muhurat session has separate CAS and non-CAS closing times; instrument classification is required before schedule generation."
   ]
 }
