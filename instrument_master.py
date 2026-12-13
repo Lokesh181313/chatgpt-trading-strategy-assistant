@@ -10,12 +10,15 @@ import io
 import json
 import os
 import tempfile
+import sqlite3
 import urllib.request
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
 from threading import RLock
 from typing import Any
+
+import ijson
 
 
 GROWW_MASTER_URL = "https://growwapi-assets.groww.in/instruments/instrument.csv"
@@ -217,39 +220,73 @@ def parse_fyers_json(content: str, master_name: str) -> list[Instrument]:
 
 
 class InstrumentMaster:
+    """Disk-backed instrument catalogue; FYERS JSON is parsed incrementally."""
+
     def __init__(self, cache_dir: str | None = None, timeout: int = 30):
         self.cache_dir = Path(cache_dir or os.getenv(
             "INSTRUMENT_MASTER_CACHE_DIR", "/tmp/indian-market-instrument-master"
         ))
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.timeout = timeout
         self._lock = RLock()
+        self._db_path = self.cache_dir / "instruments.sqlite3"
         self._records: dict[str, dict[str, Instrument]] = {}
         self._source_status: dict[str, dict] = {}
-        self._load_existing_caches()
+        self._init_db()
+        self._load_groww_cache()
+        self._load_db_status()
 
-    def _load_existing_caches(self):
-        """Rehydrate the last successful masters after a process restart."""
-        for name in ["GROWW", *FYERS_MASTERS.keys()]:
-            cached = self._load_cache(name)
-            if not cached:
-                continue
-            content, fetched_at = cached
-            try:
-                records = (
-                    parse_groww_csv(content) if name == "GROWW"
-                    else parse_fyers_json(content, name)
+    def _connect(self):
+        connection = sqlite3.connect(str(self._db_path), timeout=30)
+        connection.row_factory = sqlite3.Row
+        return connection
+
+    def _init_db(self):
+        with self._connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS instruments (
+                    source TEXT NOT NULL,
+                    symbol TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    PRIMARY KEY (source, symbol)
                 )
-                if not records:
-                    continue
-                self._replace_source(name, records, fetched_at)
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS instrument_source_status (
+                    source TEXT PRIMARY KEY,
+                    status_json TEXT NOT NULL
+                )
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS idx_instruments_source_symbol ON instruments(source, symbol)")
+
+    def _load_db_status(self):
+        with self._connect() as db:
+            for row in db.execute("SELECT source, status_json FROM instrument_source_status"):
                 try:
-                    fetched_date = datetime.fromisoformat(fetched_at).date()
-                except ValueError:
-                    fetched_date = date.min
-                if fetched_date != date.today():
-                    self._source_status[name]["status"] = "STALE_CACHE"
-            except (ValueError, TypeError, KeyError):
-                self._source_status[name] = {"status": "CACHE_INVALID"}
+                    self._source_status[row["source"]] = json.loads(row["status_json"])
+                except (TypeError, json.JSONDecodeError):
+                    self._source_status[row["source"]] = {"status": "CACHE_INVALID"}
+
+    def _set_source_status(self, name: str, status: dict):
+        self._source_status[name] = status
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO instrument_source_status(source,status_json) VALUES(?,?) "
+                "ON CONFLICT(source) DO UPDATE SET status_json=excluded.status_json",
+                (name, json.dumps(status, separators=(",", ":"))),
+            )
+
+    def _load_groww_cache(self):
+        cached = self._load_cache("GROWW")
+        if not cached:
+            return
+        content, fetched_at = cached
+        try:
+            records = parse_groww_csv(content)
+            if records:
+                self._replace_source("GROWW", records, fetched_at)
+        except (ValueError, TypeError, KeyError):
+            self._source_status["GROWW"] = {"status": "CACHE_INVALID"}
 
     def _download(self, url: str) -> str:
         request = urllib.request.Request(url, headers={"User-Agent": "IndianMarketIntelligence/1.0"})
@@ -277,8 +314,6 @@ class InstrumentMaster:
             return None
 
     def _replace_source(self, name: str, instruments: list[Instrument], fetched_at: str):
-        # Keep provider-native identifiers unique within each source. Conflicts are
-        # quarantined instead of silently choosing one row.
         by_symbol: dict[str, Instrument] = {}
         collisions = set()
         for item in instruments:
@@ -289,15 +324,21 @@ class InstrumentMaster:
                 by_symbol[key] = item
         for key in collisions:
             by_symbol.pop(key, None)
-        with self._lock:
+        if name.startswith("NSE_") or name.startswith("BSE_") or name.startswith("MCX_"):
+            with self._connect() as db:
+                db.execute("DELETE FROM instruments WHERE source=?", (name,))
+                db.executemany(
+                    "INSERT OR REPLACE INTO instruments(source,symbol,payload) VALUES(?,?,?)",
+                    [(name, item.symbol, json.dumps(item.to_dict(), separators=(",", ":"))) for item in by_symbol.values()],
+                )
+        else:
             self._records[name] = by_symbol
-            self._source_status[name] = {
-                "status": "READY",
-                "fetched_at": fetched_at,
-                "instrument_count": len(by_symbol),
-                "duplicate_symbol_collisions_quarantined": len(collisions),
-                "source": "official_broker_master",
-            }
+        self._set_source_status(name, {
+            "status": "READY", "fetched_at": fetched_at,
+            "instrument_count": len(by_symbol),
+            "duplicate_symbol_collisions_quarantined": len(collisions),
+            "source": "official_broker_master",
+        })
 
     def refresh_groww(self):
         name = "GROWW"
@@ -317,9 +358,9 @@ class InstrumentMaster:
                 self._replace_source(name, records, fetched)
                 self._source_status[name]["status"] = "STALE_CACHE"
                 self._source_status[name]["last_refresh_error"] = type(exc).__name__
+                self._set_source_status(name, self._source_status[name])
             else:
-                with self._lock:
-                    self._source_status[name] = {"status": "ERROR", "error": type(exc).__name__}
+                self._set_source_status(name, {"status": "ERROR", "error": type(exc).__name__})
                 raise
         return self.status()
 
@@ -330,33 +371,102 @@ class InstrumentMaster:
             raise ValueError(f"Unsupported FYERS master names: {sorted(unknown)}")
         for name in selected:
             try:
-                content = self._download(FYERS_MASTERS[name])
-                records = parse_fyers_json(content, name)
-                if not records:
-                    raise ValueError(f"FYERS {name} master returned no valid instruments.")
+                request = urllib.request.Request(
+                    FYERS_MASTERS[name],
+                    headers={"User-Agent": "IndianMarketIntelligence/1.0"},
+                )
                 fetched = datetime.now(timezone.utc).isoformat()
-                self._save_cache(name, content)
-                self._replace_source(name, records, fetched)
+                count = 0
+                collisions = set()
+                with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                    with self._connect() as db:
+                        db.execute("DROP TABLE IF EXISTS temp.fyers_stage")
+                        db.execute("DROP TABLE IF EXISTS temp.fyers_collisions")
+                        db.execute("CREATE TEMP TABLE fyers_stage(symbol TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+                        db.execute("CREATE TEMP TABLE fyers_collisions(symbol TEXT PRIMARY KEY)")
+                        for symbol, row in ijson.kvitems(response, ""):
+                            if not isinstance(row, dict):
+                                continue
+                            item = normalize_fyers_row(symbol, row, name)
+                            if item is None:
+                                continue
+                            payload = json.dumps(item.to_dict(), separators=(",", ":"))
+                            inserted = db.execute(
+                                "INSERT OR IGNORE INTO fyers_stage(symbol,payload) VALUES(?,?)",
+                                (item.symbol, payload),
+                            ).rowcount
+                            if not inserted:
+                                prior = db.execute(
+                                    "SELECT payload FROM fyers_stage WHERE symbol=?", (item.symbol,)
+                                ).fetchone()
+                                if prior and prior["payload"] != payload:
+                                    db.execute("DELETE FROM fyers_stage WHERE symbol=?", (item.symbol,))
+                                    db.execute(
+                                        "INSERT OR IGNORE INTO fyers_collisions(symbol) VALUES(?)",
+                                        (item.symbol,),
+                                    )
+                            count += 1
+                        valid_count = db.execute("SELECT COUNT(*) FROM fyers_stage").fetchone()[0]
+                        collision_count = db.execute("SELECT COUNT(*) FROM fyers_collisions").fetchone()[0]
+                        if valid_count == 0:
+                            raise ValueError(f"FYERS {name} master returned no valid instruments.")
+                        db.execute("DELETE FROM instruments WHERE source=?", (name,))
+                        db.execute(
+                            "INSERT INTO instruments(source,symbol,payload) "
+                            "SELECT ?,s.symbol,s.payload FROM fyers_stage s "
+                            "WHERE NOT EXISTS (SELECT 1 FROM fyers_collisions c WHERE c.symbol=s.symbol)",
+                            (name,),
+                        )
+                self._set_source_status(name, {
+                    "status": "READY", "fetched_at": fetched,
+                    "instrument_count": valid_count,
+                    "duplicate_symbol_collisions_quarantined": collision_count,
+                    "source": "official_broker_master",
+                    "ingestion": "STREAMING_JSON_TO_SQLITE",
+                })
             except Exception as exc:
-                cached = self._load_cache(name)
-                if cached:
-                    content, fetched = cached
-                    records = parse_fyers_json(content, name)
-                    self._replace_source(name, records, fetched)
-                    self._source_status[name]["status"] = "STALE_CACHE"
-                    self._source_status[name]["last_refresh_error"] = type(exc).__name__
+                existing = self._source_status.get(name)
+                if existing and existing.get("status") in {"READY", "STALE_CACHE"}:
+                    stale = dict(existing)
+                    stale["status"] = "STALE_CACHE"
+                    stale["last_refresh_error"] = type(exc).__name__
+                    self._set_source_status(name, stale)
                 else:
-                    with self._lock:
-                        self._source_status[name] = {"status": "ERROR", "error": type(exc).__name__}
+                    self._set_source_status(name, {"status": "ERROR", "error": type(exc).__name__})
         return self.status()
+
+    def _source_count(self, name: str) -> int:
+        with self._connect() as db:
+            return db.execute("SELECT COUNT(*) FROM instruments WHERE source=?", (name,)).fetchone()[0]
 
     def status(self):
         with self._lock:
-            return {
-                "sources": {key: dict(value) for key, value in self._source_status.items()},
-                "total_provider_instruments": sum(len(value) for value in self._records.values()),
-                "cache_dir": str(self.cache_dir),
-            }
+            sources = {key: dict(value) for key, value in self._source_status.items()}
+        for name in FYERS_MASTERS:
+            count = self._source_count(name)
+            if count and name not in sources:
+                sources[name] = {"status": "READY", "instrument_count": count, "source": "sqlite_cache"}
+            elif name in sources:
+                sources[name]["instrument_count"] = count
+        return {
+            "sources": sources,
+            "total_provider_instruments": sum(self._source_count(name) for name in FYERS_MASTERS)
+                + sum(len(value) for value in self._records.values()),
+            "cache_dir": str(self.cache_dir),
+            "storage": "SQLITE_DISK_BACKED",
+        }
+
+    def _iter_instruments(self, provider: str | None = None):
+        for name in FYERS_MASTERS:
+            if provider and provider.lower() != "fyers":
+                continue
+            with self._connect() as db:
+                rows = db.execute("SELECT payload FROM instruments WHERE source=?", (name,)).fetchall()
+            for row in rows:
+                yield Instrument(**json.loads(row["payload"]))
+        if provider is None or provider.lower() == "groww":
+            for records in self._records.values():
+                yield from records.values()
 
     def search(self, query: str, provider: str | None = None, exchange: str | None = None,
                segment: str | None = None, instrument_type: str | None = None, limit: int = 50):
@@ -366,23 +476,18 @@ class InstrumentMaster:
             raise ValueError("limit must be between 1 and 200")
         q = query.strip().lower()
         results = []
-        with self._lock:
-            sources = list(self._records.items())
-        for source, records in sources:
-            for item in records.values():
-                if provider and (item.provider or "").lower() != provider.lower():
-                    continue
-                if exchange and item.exchange != exchange.upper():
-                    continue
-                if segment and item.segment != segment.upper():
-                    continue
-                if instrument_type and item.instrument_type != instrument_type.upper():
-                    continue
-                haystack = " ".join(filter(None, [
-                    item.symbol, item.display_name, item.isin, item.underlying, item.canonical_id
-                ])).lower()
-                if q in haystack:
-                    results.append(item.to_dict())
+        for item in self._iter_instruments(provider):
+            if exchange and item.exchange != exchange.upper():
+                continue
+            if segment and item.segment != segment.upper():
+                continue
+            if instrument_type and item.instrument_type != instrument_type.upper():
+                continue
+            haystack = " ".join(filter(None, [
+                item.symbol, item.display_name, item.isin, item.underlying, item.canonical_id
+            ])).lower()
+            if q in haystack:
+                results.append(item.to_dict())
         results.sort(key=lambda x: (x["provider"] or "", x["exchange"], x["symbol"]))
         return results[:limit]
 
@@ -391,7 +496,6 @@ class InstrumentMaster:
         instrument_type: str = "EQUITY", query: str | None = None,
         limit: int = 50, offset: int = 0, active_only: bool = True,
     ):
-        """Return a stable, paginated slice of loaded official broker instruments."""
         if provider.lower() not in {"groww", "fyers"}:
             raise ValueError("provider must be groww or fyers")
         if exchange.upper() not in {"NSE", "BSE", "MCX"}:
@@ -399,46 +503,35 @@ class InstrumentMaster:
         if not 1 <= limit <= 5000 or offset < 0:
             raise ValueError("limit must be 1..5000 and offset must be non-negative")
         q = query.strip().lower() if query else None
-        with self._lock:
-            sources = list(self._records.values())
         matches = []
-        for records in sources:
-            for item in records.values():
-                if (item.provider or "").lower() != provider.lower():
+        for item in self._iter_instruments(provider):
+            if item.exchange != exchange.upper():
+                continue
+            if segment and item.segment.upper() != segment.upper():
+                continue
+            if instrument_type and item.instrument_type.upper() != instrument_type.upper():
+                continue
+            if active_only and item.active is False:
+                continue
+            if q:
+                haystack = " ".join(filter(None, [
+                    item.symbol, item.display_name, item.isin, item.underlying
+                ])).lower()
+                if q not in haystack:
                     continue
-                if item.exchange != exchange.upper():
-                    continue
-                if segment and item.segment.upper() != segment.upper():
-                    continue
-                if instrument_type and item.instrument_type.upper() != instrument_type.upper():
-                    continue
-                if active_only and item.active is False:
-                    continue
-                if q:
-                    haystack = " ".join(filter(None, [
-                        item.symbol, item.display_name, item.isin, item.underlying
-                    ])).lower()
-                    if q not in haystack:
-                        continue
-                matches.append(item.to_dict())
+            matches.append(item.to_dict())
         matches.sort(key=lambda item: item["symbol"])
         total = len(matches)
         return {
             "provider": provider.lower(), "exchange": exchange.upper(),
             "instrument_type": instrument_type.upper(), "total": total,
-            "offset": offset, "limit": limit,
-            "has_more": offset + limit < total,
+            "offset": offset, "limit": limit, "has_more": offset + limit < total,
             "results": matches[offset:offset + limit],
         }
 
     def cross_broker_matches(self, canonical_id: str):
-        matches = []
-        with self._lock:
-            for source in self._records.values():
-                for item in source.values():
-                    if item.canonical_id == canonical_id:
-                        matches.append(item.to_dict())
-        return matches
+        return [item.to_dict() for item in self._iter_instruments()
+                if item.canonical_id == canonical_id]
 
 
 instrument_master = InstrumentMaster()
