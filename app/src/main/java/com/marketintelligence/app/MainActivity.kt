@@ -346,7 +346,53 @@ class MainActivity : Activity() {
                 val code = connection.responseCode
                 val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
                     ?.bufferedReader()?.use { it.readText() } ?: ""
-                if (code in 200..299) Pair(true, response) else Pair(false, "HTTP $code")
+                connection.disconnect()
+                if (code !in 200..299) {
+                    Pair(false, "HTTP $code")
+                } else {
+                    // Overlay only genuinely fresh WebSocket ticks; keep REST snapshots for all other symbols.
+                    val snapshot = JSONObject(response)
+                    val quotes = snapshot.optJSONObject("normalized")?.optJSONArray("quotes")
+                    var liveCount = 0
+                    if (quotes != null) {
+                        for (i in 0 until quotes.length()) {
+                            val quote = quotes.optJSONObject(i) ?: continue
+                            val symbol = quote.optString("symbol")
+                            if (symbol.isBlank()) continue
+                            try {
+                                val tickConnection = (URL("$backendBase/market-data/stream/latest?symbol=${android.net.Uri.encode(symbol)}").openConnection() as HttpURLConnection).apply {
+                                    requestMethod = "GET"
+                                    connectTimeout = 5000
+                                    readTimeout = 5000
+                                }
+                                val tickCode = tickConnection.responseCode
+                                val tickBody = (if (tickCode in 200..299) tickConnection.inputStream else tickConnection.errorStream)
+                                    ?.bufferedReader()?.use { it.readText() } ?: ""
+                                tickConnection.disconnect()
+                                if (tickCode in 200..299) {
+                                    val tick = JSONObject(tickBody).optJSONObject("data")
+                                    val raw = tick?.optJSONObject("raw")
+                                    if (tick != null && raw != null && tick.optString("freshness") == "FRESH" && tick.has("ltp")) {
+                                        quote.put("last_price", tick.optDouble("ltp"))
+                                        quote.put("change_percent", raw.optDouble("chp"))
+                                        quote.put("open", raw.opt("open_price"))
+                                        quote.put("high", raw.opt("high_price"))
+                                        quote.put("low", raw.opt("low_price"))
+                                        quote.put("volume", raw.opt("vol_traded_today"))
+                                        quote.put("data_source", "FYERS_WEBSOCKET")
+                                        quote.put("market_time", tick.optString("market_time"))
+                                        quote.put("received_at", tick.optString("received_at"))
+                                        liveCount++
+                                    }
+                                }
+                            } catch (_: Exception) {
+                                // A missing/stale tick must remain visibly a REST snapshot.
+                            }
+                        }
+                    }
+                    snapshot.put("live_tick_count", liveCount)
+                    Pair(true, snapshot.toString())
+                }
             } catch (_: Exception) {
                 Pair(false, "Could not reach FYERS market-data API.")
             }
@@ -363,9 +409,12 @@ class MainActivity : Activity() {
             val normalized = json.optJSONObject("normalized")
             val quotes = normalized?.optJSONArray("quotes")
             root.removeView(status)
-            addText(root, "FYERS MARKET DATA • REST SNAPSHOT • NOT LIVE", 13f)
+            val liveCount = json.optInt("live_tick_count", 0)
+            val quoteCount = quotes?.length() ?: 0
+            val heading = if (liveCount > 0) "FYERS MARKET DATA • LIVE + SNAPSHOT" else "FYERS MARKET DATA • REST SNAPSHOT • NOT LIVE"
+            addText(root, heading, 13f)
             val freshness = TextView(this).apply {
-                text = "SOURCE: FYERS REST QUOTES\nDATA STATUS: SNAPSHOT — NOT LIVE\nFreshness: ${normalized?.optString("freshness", "UNKNOWN")}\nReceived: ${json.optString("received_at", "N/A")}\nReceipt time is not the exchange last-trade time."
+                text = "LIVE WEBSOCKET INSTRUMENTS: $liveCount / $quoteCount\nOTHER INSTRUMENTS: REST SNAPSHOT ONLY\nREST RECEIVED: ${json.optString("received_at", "N/A")}\nA live label requires a fresh WebSocket tick."
                 textSize = 12f
                 setTextColor(android.graphics.Color.rgb(125, 83, 25))
                 setPadding(14, 12, 14, 12)
@@ -400,7 +449,8 @@ class MainActivity : Activity() {
                 })
                 val change = item.optDouble("change_percent", 0.0)
                 card.addView(TextView(this).apply {
-                    text = "SNAPSHOT LTP  ₹${item.opt("last_price") ?: "N/A"}     ${if (change >= 0) "+" else ""}${item.opt("change_percent") ?: "N/A"}%"
+                    val isLive = item.optString("data_source") == "FYERS_WEBSOCKET"
+                    text = "${if (isLive) "LIVE" else "SNAPSHOT"} LTP  ₹${item.opt("last_price") ?: "N/A"}     ${if (change >= 0) "+" else ""}${item.opt("change_percent") ?: "N/A"}%"
                     textSize = 19f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     setTextColor(if (change >= 0) android.graphics.Color.rgb(20, 130, 83) else android.graphics.Color.rgb(190, 55, 55))
@@ -411,6 +461,13 @@ class MainActivity : Activity() {
                     textSize = 13f
                     setTextColor(android.graphics.Color.rgb(90, 102, 118))
                 })
+                if (item.optString("data_source") == "FYERS_WEBSOCKET") {
+                    card.addView(TextView(this).apply {
+                        text = "Exchange time: ${item.optString("market_time", "—")}\nTick received: ${item.optString("received_at", "—")}"
+                        textSize = 11f
+                        setTextColor(android.graphics.Color.rgb(20, 130, 83))
+                    })
+                }
                 root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
             }
         } catch (_: Exception) {
