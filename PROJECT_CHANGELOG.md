@@ -1,5 +1,10 @@
 # Project Changelog
 
+## 2026-12-14
+- Added `CONTINUE_HERE.md` as the durable quick-start handoff for new ChatGPT sessions. It records the product mission, binding quality-first and news-to-market requirements, architecture constraints, branch map, safety rules, latest known blocker and copy/paste continuation prompt.
+- Updated `PROJECT_STATUS.md` to record the user's reported `NEON_POSTGRESQL` / NSE_CM `AttributeError` result as UNRECONCILED with the checked-in SQLite baseline. Next step is to verify the Render deployed commit and obtain the full traceback before making code or database changes.
+- No application code, broker credentials, Neon schema/data, Render settings or Groww integration changed.
+
 ## 2026-12-13
 - Reworked FYERS instrument-master ingestion to incrementally parse the streamed JSON response and transactionally store normalized instruments in SQLite; eliminated whole-file JSON loading and in-memory FYERS catalogue retention.
 - Added tests for incremental parsing across small read chunks and SQLite catalogue recovery after object restart. CI run #478 passed; Render deployment commit `bde29109b0ab2868ff82faff00b3559ecd0628bf` is LIVE. Runtime large-master refresh remains unverified; do not retry NSE_FO until status is checked and a controlled refresh is validated.
