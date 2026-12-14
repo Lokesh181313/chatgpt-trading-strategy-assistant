@@ -21,6 +21,7 @@ class FyersDataStream:
         self._thread = None
         self._connected = False
         self._stop_requested = False
+        self._symbols = set()
 
     def start(self, symbols: list[str], mode: str = "SymbolUpdate"):
         client_id = os.getenv("FYERS_CLIENT_ID")
@@ -51,10 +52,12 @@ class FyersDataStream:
                 "Install fyers-apiv3 to enable FYERS streaming."
             ) from exc
 
+        self._symbols = set(symbols)
+
         def on_connect():
             if self._stop_requested:
                 return
-            self._socket.subscribe(symbols=symbols, data_type=mode)
+            self._socket.subscribe(symbols=list(self._symbols), data_type=mode)
             self._connected = True
             self.on_status("CONNECTED", "FYERS data socket connected")
             self._socket.keep_running()
@@ -90,6 +93,25 @@ class FyersDataStream:
         )
         self._thread = Thread(target=self._socket.connect, daemon=True)
         self._thread.start()
+
+    def subscribe(self, symbols: list[str], mode: str = "SymbolUpdate"):
+        """Add symbols to an active FYERS socket without restarting it."""
+        if self._socket is None or not self._connected:
+            raise RuntimeError("FYERS WebSocket is not connected; start the stream before adding symbols.")
+        if mode not in {"SymbolUpdate", "DepthUpdate"}:
+            raise ValueError("Unsupported FYERS stream mode.")
+        values = list(dict.fromkeys(str(s).strip().upper() for s in symbols if str(s).strip()))
+        if not values:
+            raise ValueError("At least one valid FYERS symbol is required.")
+        max_symbols = int(os.getenv("FYERS_MAX_SYMBOLS", "100"))
+        if len(self._symbols.union(values)) > max_symbols:
+            raise ValueError(f"FYERS subscription would exceed the configured {max_symbols}-symbol limit.")
+        new_symbols = [symbol for symbol in values if symbol not in self._symbols]
+        if not new_symbols:
+            return {"symbols_added": 0, "symbols_total": len(self._symbols)}
+        self._socket.subscribe(symbols=new_symbols, data_type=mode)
+        self._symbols.update(new_symbols)
+        return {"symbols_added": len(new_symbols), "symbols_total": len(self._symbols)}
 
     def stop(self):
         self._stop_requested = True
