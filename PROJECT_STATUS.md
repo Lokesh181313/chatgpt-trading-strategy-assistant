@@ -19,8 +19,8 @@ Feature status and milestone acceptance criteria are maintained in [`docs/FEATUR
 | Milestone | Status | Evidence / notes |
 |---|---|---|
 | M0 Project control and audit | PARTIAL | Master plan, status, repository audit, architecture decisions, source register, changelog, feature acceptance matrix and continuation handoff exist. Verify/update evidence and test coverage before marking complete. |
-| M1 Reliable data foundation | PARTIAL / LIVE VERIFICATION BLOCKED | REST/history adapters and stream adapter exist; FYERS freshness UNKNOWN, socket stopped, first tick false, entitlement/coverage not verified. Instrument storage implementation/runtime discrepancy needs reconciliation. |
-| M2 Full instrument coverage | PARTIAL / NOT VERIFIED | Instrument-master machinery exists; complete NSE/BSE cash, derivatives and mutual-fund coverage counts not established. |
+| M1 Reliable data foundation | PARTIAL | REST/history adapters and stream adapter exist; FYERS freshness UNKNOWN, socket stopped, first tick false, entitlement/coverage not verified. NSE_CM status and Reliance symbol lookup have now passed runtime checks; persistence across a Render restart remains unverified. |
+| M2 Full instrument coverage | PARTIAL / NOT VERIFIED | FYERS NSE_CM reported READY with 10,293 instruments; Reliance lookup returned the expected active NSE equity record. Complete NSE/BSE cash, derivatives and mutual-fund coverage counts are not established; restart persistence remains unverified. |
 | M3 Market analytics | PARTIAL | Basic candle scanner and options-chain snapshot exist; broader regime, sector, multi-timeframe and institutional flow analytics incomplete. |
 | M4 News and event intelligence | NOT STARTED | No verified ingestion/correlation engine demonstrated. |
 | M5 News/market correlation | NOT STARTED | Requires timestamped news and trustworthy market data. |
@@ -79,11 +79,25 @@ Do not guess the failing attribute, rewrite ingestion, alter Neon schema/data, o
 
 Earlier logs from the FYERS service (2026-12-13 09:17 UTC, before the latest observed LIVE deploy) showed `psycopg.InterfaceError: the cursor is closed` in the Neon copy path. The latest user-reported API result labels the source error `AttributeError`. The current error must be rechecked; do not assume these are the same event.
 
+## Latest symbol lookup validation (2026-12-14)
+
+The user supplied the response from `/instruments/search?q=RELIANCE&provider=fyers&exchange=NSE&limit=5`. The first result was:
+
+- `canonical_id`: `EQ:NSE:ISIN:INE002A01018`
+- `symbol`: `NSE:RELIANCE-EQ`
+- `display_name`: `RELIANCE INDUSTRIES LTD`
+- `isin`: `INE002A01018`
+- `provider`: `fyers`
+- `source_master`: `NSE_CM`
+- `active`: `true`
+
+This confirms successful runtime symbol retrieval from the deployed FYERS instrument-search API. Combined with the prior status/code evidence, it is consistent with Neon-backed lookup. It does not yet prove that the record survives a Render restart.
+
 ## Immediate next task
 
-**M1.1 — Recheck the current deployed instrument status and capture its current failure details, if any.**
+**M1.2 — Controlled restart-persistence verification.**
 
-The user prefers one mobile-friendly action at a time. The FYERS service's configured branch and latest observed deployment are already identified. First request the current `/instruments/status` output from the FYERS service after its latest deploy. If NSE_CM still fails, inspect the matching current Render traceback and exact deployed source before changing code. Do not ask the user to repeat known project requirements.
+Ask the user to confirm readiness before restarting the FYERS Render service. After an approved restart, recheck `/instruments/status` and repeat the exact Reliance search. Verify NSE_CM remains READY and the Reliance record remains available. Do not restart without explicit user confirmation. Continue one mobile-friendly action at a time.
 
 ## Handoff and progress rules
 
