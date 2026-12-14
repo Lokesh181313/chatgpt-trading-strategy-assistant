@@ -536,12 +536,64 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun subscribeFyersOptionSymbols(symbols: List<String>) {
+        val uniqueSymbols = symbols.map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct()
+        if (uniqueSymbols.isEmpty()) return
+        val user = auth.currentUser
+        if (user == null) {
+            runOnUiThread { addText(root, "LIVE OPTIONS: Sign in again to subscribe contracts.", 12f) }
+            return
+        }
+        user.getIdToken(false).addOnSuccessListener { tokenResult ->
+            val idToken = tokenResult.token ?: return@addOnSuccessListener
+            thread {
+                val result = try {
+                    val connection = (URL("$backendBase/market-data/stream/fyers/subscribe").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 10000
+                        readTimeout = 15000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Authorization", "Bearer $idToken")
+                    }
+                    val body = JSONObject().put("symbols", org.json.JSONArray(uniqueSymbols)).put("mode", "SymbolUpdate").toString()
+                    connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    val code = connection.responseCode
+                    val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                        ?.bufferedReader()?.use { it.readText() } ?: ""
+                    connection.disconnect()
+                    if (code in 200..299) {
+                        val data = JSONObject(response)
+                        Pair(true, "FYERS option subscription requested: ${data.optInt("symbols_added")} added; ${data.optInt("symbols_total")} total. Waiting for fresh ticks.")
+                    } else Pair(false, "FYERS option subscription failed (HTTP $code).")
+                } catch (_: Exception) {
+                    Pair(false, "Could not request live FYERS option subscriptions.")
+                }
+                runOnUiThread {
+                    if (currentScreen == "detail") addText(root, result.second, 12f)
+                }
+            }
+        }.addOnFailureListener {
+            runOnUiThread { addText(root, "Could not obtain Firebase session. Sign in again.", 12f) }
+        }
+    }
+
     private fun renderFyersOptionChain(body: String) {
         try {
             val envelope = JSONObject(body)
             val data = envelope.optJSONObject("payload")?.optJSONObject("data")
             val chain = data?.optJSONArray("optionsChain")
             val expiries = data?.optJSONArray("expiryData")
+            val optionSymbols = mutableListOf<String>()
+            if (chain != null) {
+                for (i in 0 until chain.length()) {
+                    val contract = chain.optJSONObject(i) ?: continue
+                    val type = contract.optString("option_type").uppercase()
+                    val symbol = contract.optString("symbol")
+                    if ((type == "CE" || type == "PE") && symbol.isNotBlank()) optionSymbols.add(symbol)
+                }
+            }
+            subscribeFyersOptionSymbols(optionSymbols)
             root.removeView(status)
             addText(root, "NIFTY OPTIONS • REST SNAPSHOT • NOT LIVE", 13f)
             val info = TextView(this).apply {
