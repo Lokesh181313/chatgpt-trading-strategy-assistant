@@ -49,6 +49,16 @@ class LiveStreamServiceTests(unittest.TestCase):
         }])
         self.assertEqual(store.latest("NSE:CASH:2885")["ltp"], 88.2)
 
+    @patch("streaming_service.FyersDataStream", FakeFyersAdapter)
+    def test_fyers_adds_symbols_to_existing_stream(self):
+        service = LiveStreamService()
+        service.start_fyers(["NSE:RELIANCE-EQ"])
+        added = []
+        service._adapters["fyers"].subscribe = lambda symbols, mode="SymbolUpdate": added.extend(symbols) or {"symbols_added": len(symbols), "symbols_total": 3}
+        result = service.subscribe_fyers(["NSE:NIFTY2631526000CE", "NSE:NIFTY2631526000PE"])
+        self.assertEqual(added, ["NSE:NIFTY2631526000CE", "NSE:NIFTY2631526000PE"])
+        self.assertEqual(result["symbols_added"], 2)
+
     def test_fyers_json_string_message_is_normalized_and_marks_first_tick(self):
         service = LiveStreamService()
         service._on_fyers_message('{"symbol":"NSE:RELIANCE-EQ","ltp":1284.7}')
