@@ -1,6 +1,8 @@
 # Project Changelog
 
 ## 2026-12-14
+- Verified Render configuration: FYERS-related service `chatgpt-trading-strategy-assistant-1` deploys `data-quality-contract-foundation`; latest observed LIVE deploy is `f90c3496ff9d2c54de78e6cf59df9cd8e9c65b92`. Groww service `chatgpt-trading-strategy-assistant` remains on `groww-manual-trading-dev`. The separate `institutional-market-intelligence-foundation` branch is not the branch currently configured on the FYERS Render service.
+- Inspected FYERS service logs: an earlier 2026-12-13 09:17 UTC refresh failed with `psycopg.InterfaceError: the cursor is closed` in the Neon copy path on a prior deployment. No matching app error logs were found after the latest observed LIVE deploy. This historical error is distinct from the user's latest reported `AttributeError`; recheck current runtime before fixing.
 - Added `CONTINUE_HERE.md` as the durable quick-start handoff for new ChatGPT sessions. It records the product mission, binding quality-first and news-to-market requirements, architecture constraints, branch map, safety rules, latest known blocker and copy/paste continuation prompt.
 - Updated `PROJECT_STATUS.md` to record the user's reported `NEON_POSTGRESQL` / NSE_CM `AttributeError` result as UNRECONCILED with the checked-in SQLite baseline. Next step is to verify the Render deployed commit and obtain the full traceback before making code or database changes.
 - No application code, broker credentials, Neon schema/data, Render settings or Groww integration changed.
