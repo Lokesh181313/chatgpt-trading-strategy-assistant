@@ -1109,6 +1109,30 @@ def refresh_instrument_masters(
         raise HTTPException(status_code=502, detail=f"Instrument-master refresh failed: {type(exc).__name__}") from exc
 
 
+@app.post("/instruments/refresh/bse-cm")
+def refresh_bse_cm_instrument_master(
+    user_id: str = Depends(require_firebase_user),
+):
+    """Refresh only the FYERS BSE cash master for the allowlisted Firebase administrator."""
+    expected_admin_uid = os.getenv("INSTRUMENT_MASTER_ADMIN_UID", "").strip()
+    if not expected_admin_uid:
+        raise HTTPException(
+            status_code=503,
+            detail="BSE instrument refresh is locked until INSTRUMENT_MASTER_ADMIN_UID is configured.",
+        )
+    if not hmac.compare_digest(user_id, expected_admin_uid):
+        raise HTTPException(status_code=403, detail="Administrator authorization required.")
+    try:
+        # Keep this operation limited to one master to respect the Render memory limit.
+        instrument_master.refresh_fyers(["BSE_CM"])
+        return instrument_master.status()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"BSE cash instrument-master refresh failed: {type(exc).__name__}",
+        ) from exc
+
+
 @app.get("/market/india/session")
 def india_market_session(
     timestamp: str,
