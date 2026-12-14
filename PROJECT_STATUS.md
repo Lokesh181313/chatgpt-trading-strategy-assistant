@@ -12,7 +12,7 @@ Feature status and milestone acceptance criteria are maintained in [`docs/FEATUR
 
 ## Overall status
 
-**Foundation in progress. Full institutional market-intelligence product is NOT complete.** The checked-in branch documents an incremental JSON-to-SQLite instrument-master implementation, but runtime refresh/coverage was not verified in the last committed baseline. A newer user-reported runtime result says the service is configured for `NEON_POSTGRESQL` and NSE_CM refresh fails with `AttributeError`; this result has not yet been reconciled with the checked-in source or deployed commit. Treat the mismatch as the immediate investigation.
+**Foundation in progress. Full institutional market-intelligence product is NOT complete.** The Render FYERS service is configured to deploy `data-quality-contract-foundation` at the latest observed LIVE commit `f90c3496ff9d2c54de78e6cf59df9cd8e9c65b92`; this branch contains a Neon instrument-persistence path. This differs from the separate `institutional-market-intelligence-foundation` branch. The user's latest status output reports NSE_CM `AttributeError`, while an earlier Render log traceback (2026-12-13 09:17 UTC, from a prior deployment) shows `psycopg.InterfaceError: the cursor is closed`. No matching app error logs were found after the latest observed LIVE deploy. These errors must not be conflated; recheck the current runtime and identify the exact deployed revision and traceback.
 
 ## Milestones
 
@@ -70,11 +70,20 @@ This output indicates a runtime path reporting Neon PostgreSQL storage, but the 
 
 Do not guess the failing attribute, rewrite ingestion, alter Neon schema/data, or attempt NSE_FO until this investigation is complete.
 
+## Render deployment mapping verified 2026-12-14
+
+| Service | Branch | Latest observed state |
+|---|---|---|
+| `chatgpt-trading-strategy-assistant-1` (FYERS-related) | `data-quality-contract-foundation` | LIVE commit `f90c3496ff9d2c54de78e6cf59df9cd8e9c65b92` |
+| `chatgpt-trading-strategy-assistant` (Groww) | `groww-manual-trading-dev` | Service configuration verified; preserve untouched |
+
+Earlier logs from the FYERS service (2026-12-13 09:17 UTC, before the latest observed LIVE deploy) showed `psycopg.InterfaceError: the cursor is closed` in the Neon copy path. The latest user-reported API result labels the source error `AttributeError`. The current error must be rechecked; do not assume these are the same event.
+
 ## Immediate next task
 
-**M1.1 — Reconcile the Neon runtime error with the actual deployed source and diagnose the exact AttributeError.**
+**M1.1 — Recheck the current deployed instrument status and capture its current failure details, if any.**
 
-The user prefers one mobile-friendly action at a time. First establish the exact deployed commit and obtain the full traceback. Then inspect the matching code and propose only the next necessary action. Do not ask the user to repeat known project requirements.
+The user prefers one mobile-friendly action at a time. The FYERS service's configured branch and latest observed deployment are already identified. First request the current `/instruments/status` output from the FYERS service after its latest deploy. If NSE_CM still fails, inspect the matching current Render traceback and exact deployed source before changing code. Do not ask the user to repeat known project requirements.
 
 ## Handoff and progress rules
 
