@@ -714,7 +714,14 @@ class MainActivity : Activity() {
                     }
                     if (start) {
                         val body = JSONObject()
-                            .put("symbols", org.json.JSONArray().put("NSE:RELIANCE-EQ"))
+                            .put("symbols", org.json.JSONArray()
+                                .put("NSE:NIFTY50-INDEX")
+                                .put("NSE:NIFTYBANK-INDEX")
+                                .put("NSE:RELIANCE-EQ")
+                                .put("NSE:HDFCBANK-EQ")
+                                .put("NSE:SBIN-EQ")
+                                .put("NSE:TCS-EQ")
+                                .put("NSE:INFY-EQ"))
                             .put("mode", "SymbolUpdate").toString()
                         connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                     }
