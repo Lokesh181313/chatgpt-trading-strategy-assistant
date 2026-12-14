@@ -1,7 +1,8 @@
 # Project Status
 
-Last updated: 2026-12-13
+Last updated: 2026-12-14
 Master plan: PROJECT_MASTER_PLAN.md
+Quick handoff: CONTINUE_HERE.md
 Repository: Lokesh181313/chatgpt-trading-strategy-assistant
 Active branch: institutional-market-intelligence-foundation
 
@@ -11,14 +12,14 @@ Feature status and milestone acceptance criteria are maintained in [`docs/FEATUR
 
 ## Overall status
 
-**Foundation in progress. Full institutional market-intelligence product is NOT complete. FYERS instrument-master ingestion was changed to incremental JSON parsing and SQLite-backed storage; CI passed and the change is deployed. Runtime refresh/coverage is still unverified.**
+**Foundation in progress. Full institutional market-intelligence product is NOT complete.** The checked-in branch documents an incremental JSON-to-SQLite instrument-master implementation, but runtime refresh/coverage was not verified in the last committed baseline. A newer user-reported runtime result says the service is configured for `NEON_POSTGRESQL` and NSE_CM refresh fails with `AttributeError`; this result has not yet been reconciled with the checked-in source or deployed commit. Treat the mismatch as the immediate investigation.
 
 ## Milestones
 
 | Milestone | Status | Evidence / notes |
 |---|---|---|
-| M0 Project control and audit | PARTIAL | Master plan, status and repository audit committed; architecture decisions, source register, test matrix and changelog remain. |
-| M1 Reliable data foundation | PARTIAL / LIVE VERIFICATION BLOCKED | REST/history adapters and stream adapter exist; FYERS freshness UNKNOWN, socket stopped, first tick false, entitlement/coverage not verified. |
+| M0 Project control and audit | PARTIAL | Master plan, status, repository audit, architecture decisions, source register, changelog, feature acceptance matrix and continuation handoff exist. Verify/update evidence and test coverage before marking complete. |
+| M1 Reliable data foundation | PARTIAL / LIVE VERIFICATION BLOCKED | REST/history adapters and stream adapter exist; FYERS freshness UNKNOWN, socket stopped, first tick false, entitlement/coverage not verified. Instrument storage implementation/runtime discrepancy needs reconciliation. |
 | M2 Full instrument coverage | PARTIAL / NOT VERIFIED | Instrument-master machinery exists; complete NSE/BSE cash, derivatives and mutual-fund coverage counts not established. |
 | M3 Market analytics | PARTIAL | Basic candle scanner and options-chain snapshot exist; broader regime, sector, multi-timeframe and institutional flow analytics incomplete. |
 | M4 News and event intelligence | NOT STARTED | No verified ingestion/correlation engine demonstrated. |
@@ -27,31 +28,58 @@ Feature status and milestone acceptance criteria are maintained in [`docs/FEATUR
 | M7 Paper trading and validation | PARTIAL / NOT VERIFIED | Backtest-related code/tests exist; realistic costs, out-of-sample evidence and forward paper-trade performance not established. |
 | M8 Alerts and production hardening | PARTIAL | Private device notification plumbing exists; event-confirmed alerts and durable continuous operations not demonstrated. |
 
-## Latest verified technical baseline
+## Latest checked-in technical baseline (must be re-verified)
 
 - FYERS auth configuration and encrypted stored token were reported configured.
 - FYERS REST quote snapshots are available, but freshness is UNKNOWN and entitlement is not independently verified.
 - FYERS options-chain data is a REST snapshot, explicitly NOT LIVE.
 - FYERS SDK import is available; this does not prove authentication or WebSocket connection.
-- Last observed stream status: FYERS STOPPED; Groww STOPPED; socket disconnected; first tick false; symbols seen 0.
+- Last documented stream state: FYERS STOPPED; Groww STOPPED; socket disconnected; first tick false; symbols seen 0.
 - Android app has read-only FYERS stream status/start/stop controls.
 - Do not start stream until an actual NSE trading session and explicit user authorization.
 - Groww must remain untouched.
-- Current service runs on Render Free; account for sleep/restarts.
-- Instrument-master ingestion now streams FYERS top-level JSON records into SQLite rather than reading the full JSON file and retaining the entire catalogue in RAM. SQLite connections are explicitly closed and writes are transactional; provider-native duplicate-symbol conflicts are quarantined.
-- CI run #478 passed after adding streaming-parser and SQLite restart tests. Render deploy for commit `bde29109b0ab2868ff82faff00b3559ecd0628bf` is LIVE. This proves deployment, not a successful large-master runtime refresh.
-- SQLite/cache directory remains `/tmp` by default on Render Free and is ephemeral across instance replacement/restarts; durable storage is not solved by this change.
+- Current service was documented as Render Free; verify current service configuration before relying on it.
+- The committed instrument-master implementation documented incremental FYERS JSON parsing and transactional SQLite storage. CI run #478 passed and a Render deployment was documented for commit `bde29109b0ab2868ff82faff00b3559ecd0628bf`. This proves neither the latest deployed commit nor a successful runtime refresh.
+- SQLite/cache directory was documented under `/tmp`, which is ephemeral across instance replacement/restarts; durable storage was not solved by that implementation.
 
-## Next task
+## New user-reported runtime result (2026-12-14) — UNRECONCILED
 
-**M1.1 — Verify runtime instrument-master status, then cautiously refresh one FYERS master at a time.**
+The user supplied this latest status output:
 
-The FYERS ingestion path now parses the public JSON response incrementally and writes normalized records to SQLite in a transaction, with duplicate-symbol collision quarantine. Automated CI passed and the Render deployment is LIVE. The runtime `/instruments/status` endpoint has not yet been independently verified after deployment, and no large master has been refreshed using the new implementation. First inspect status; then test a small/known source and verify counts before attempting NSE_FO. Do not infer complete coverage from the existence of these adapters.
+```json
+{
+  "sources": {
+    "NSE_CM": {
+      "status": "ERROR",
+      "error": "AttributeError",
+      "instrument_count": 0
+    }
+  },
+  "total_provider_instruments": 0,
+  "cache_dir": "/tmp/indian-market-instrument-master",
+  "storage": "NEON_POSTGRESQL"
+}
+```
 
-Inspect the active branch and map existing files/endpoints/tests to M1–M8. Record each feature as:
-- DONE — code, tests and runtime evidence exist.
-- PARTIAL — some implementation exists, but acceptance criteria are incomplete.
-- NOT STARTED — no implementation.
-- BLOCKED — dependency, entitlement, source or access issue.
+This output indicates a runtime path reporting Neon PostgreSQL storage, but the checked-in baseline previously documented SQLite. It does **not** establish that Neon itself is faulty or that the Neon migration code is present on this branch. Before changing code or database state:
+1. Verify the Render service's repository, configured branch and currently deployed commit.
+2. Compare that commit with the head of `institutional-market-intelligence-foundation`.
+3. Inspect the actual instrument-master and Neon persistence code on that deployed revision.
+4. Obtain the complete traceback, including the failing file and line.
+5. Identify the exact `AttributeError` cause; then make the smallest fix and add a regression test.
 
-Repository audit: see REPOSITORY_AUDIT.md. Keep Groww untouched. Do not start FYERS stream outside an official market session or without explicit user approval.
+Do not guess the failing attribute, rewrite ingestion, alter Neon schema/data, or attempt NSE_FO until this investigation is complete.
+
+## Immediate next task
+
+**M1.1 — Reconcile the Neon runtime error with the actual deployed source and diagnose the exact AttributeError.**
+
+The user prefers one mobile-friendly action at a time. First establish the exact deployed commit and obtain the full traceback. Then inspect the matching code and propose only the next necessary action. Do not ask the user to repeat known project requirements.
+
+## Handoff and progress rules
+
+- At the start of every session, read [`CONTINUE_HERE.md`](CONTINUE_HERE.md), this file, `PROJECT_MASTER_PLAN.md`, `ARCHITECTURE_DECISIONS.md`, `DATA_SOURCE_REGISTER.md`, `PROJECT_CHANGELOG.md`, `REPOSITORY_AUDIT.md`, `docs/MASTER_PRODUCT_ROADMAP.md` and `docs/FEATURE_ACCEPTANCE_MATRIX.json`.
+- Inspect the actual active branch, latest commit, tests and deployment; documentation is not proof of implementation.
+- Use DONE only when code, tests and runtime evidence satisfy acceptance criteria. Otherwise use PARTIAL, NOT STARTED or BLOCKED.
+- After each meaningful task, update this file, the changelog and acceptance matrix as appropriate, including commit/test/deployment evidence and the next exact action.
+- Keep Groww untouched. Do not start FYERS stream outside an official market session or without explicit user approval.
