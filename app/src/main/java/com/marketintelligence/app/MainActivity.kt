@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -29,6 +31,12 @@ class MainActivity : Activity() {
     private lateinit var email: EditText
     private lateinit var password: EditText
     private var backendBase = ""
+    private val optionTickHandler = Handler(Looper.getMainLooper())
+    private var optionPollingRunnable: Runnable? = null
+    private var optionPollInFlight = false
+    private val optionPriceViews = mutableMapOf<String, TextView>()
+    private val optionSnapshotPrices = mutableMapOf<String, String>()
+    private var optionFeedStatusView: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -93,6 +101,7 @@ class MainActivity : Activity() {
     }
 
     private fun showDetailScreen(title: String, loadingMessage: String = "Loading…") {
+        stopOptionTickPolling()
         currentScreen = "detail"
         root = newRoot()
         val page = LinearLayout(this).apply {
@@ -595,7 +604,17 @@ class MainActivity : Activity() {
             }
             subscribeFyersOptionSymbols(optionSymbols)
             root.removeView(status)
-            addText(root, "NIFTY OPTIONS • REST SNAPSHOT • NOT LIVE", 13f)
+            val feedHeading = TextView(this).apply {
+                text = "NIFTY OPTIONS • SUBSCRIBING TO LIVE FEED"
+                textSize = 13f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(android.graphics.Color.rgb(35, 45, 60))
+                setPadding(0, 8, 0, 8)
+            }
+            optionFeedStatusView = feedHeading
+            optionPriceViews.clear()
+            optionSnapshotPrices.clear()
+            root.addView(feedHeading)
             val info = TextView(this).apply {
                 text = "SOURCE: FYERS REST OPTION CHAIN\nDATA STATUS: SNAPSHOT — NOT LIVE\nFreshness: ${envelope.optString("freshness", "UNKNOWN")}\nReceived: ${envelope.optString("received_at", "N/A")}\nReceipt time is not the exchange last-trade time."
                 textSize = 12f
@@ -641,12 +660,17 @@ class MainActivity : Activity() {
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     setTextColor(android.graphics.Color.rgb(35, 48, 67))
                 })
-                card.addView(TextView(this).apply {
-                    text = "SNAPSHOT LTP  ${item.opt("ltp") ?: "—"}\nOPEN INTEREST  ${item.opt("oi") ?: "—"}\nOI CHANGE  ${item.opt("oich") ?: "—"}"
+                val contractSymbol = item.optString("symbol")
+                val snapshotLtp = item.opt("ltp")?.toString() ?: "—"
+                optionSnapshotPrices[contractSymbol] = snapshotLtp
+                val priceView = TextView(this).apply {
+                    text = "SNAPSHOT LTP  $snapshotLtp\nOPEN INTEREST  ${item.opt("oi") ?: "—"}\nOI CHANGE  ${item.opt("oich") ?: "—"}"
                     textSize = 14f
                     setTextColor(android.graphics.Color.rgb(55, 68, 84))
                     setPadding(0, 7, 0, 5)
-                })
+                }
+                if (contractSymbol.isNotBlank()) optionPriceViews[contractSymbol] = priceView
+                card.addView(priceView)
                 card.addView(TextView(this).apply {
                     text = "IV  ${greek?.opt("iv") ?: "—"}     DELTA  ${greek?.opt("delta") ?: "—"}\nGAMMA  ${greek?.opt("gamma") ?: "—"}\nTheta  ${greek?.opt("theta") ?: "—"}\nVEGA  ${greek?.opt("vega") ?: "—"}"
                     textSize = 12f
@@ -655,9 +679,84 @@ class MainActivity : Activity() {
                 root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
             }
             addText(root, "Read-only data. No orders are placed.", 12f)
+            startOptionTickPolling()
         } catch (_: Exception) {
             status.text = "Could not read FYERS option-chain response. Please refresh and try again."
         }
+    }
+
+
+    private fun stopOptionTickPolling() {
+        optionPollingRunnable?.let { optionTickHandler.removeCallbacks(it) }
+        optionPollingRunnable = null
+        optionPollInFlight = false
+        optionPriceViews.clear()
+        optionSnapshotPrices.clear()
+        optionFeedStatusView = null
+    }
+
+    private fun startOptionTickPolling() {
+        stopOptionTickPolling()
+        if (optionPriceViews.isEmpty()) return
+        val poll = object : Runnable {
+            override fun run() {
+                if (currentScreen != "detail" || optionPriceViews.isEmpty() || optionPollInFlight) {
+                    if (currentScreen == "detail" && optionPriceViews.isNotEmpty()) optionTickHandler.postDelayed(this, 3000)
+                    return
+                }
+                optionPollInFlight = true
+                thread {
+                    val result = try {
+                        val connection = (URL("$backendBase/market-data/stream/latest").openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 5000
+                            readTimeout = 7000
+                        }
+                        val code = connection.responseCode
+                        val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                            ?.bufferedReader()?.use { it.readText() } ?: ""
+                        connection.disconnect()
+                        if (code in 200..299) Pair(true, body) else Pair(false, "")
+                    } catch (_: Exception) {
+                        Pair(false, "")
+                    }
+                    runOnUiThread {
+                        optionPollInFlight = false
+                        if (currentScreen == "detail" && result.first) {
+                            try {
+                                val ticks = JSONObject(result.second).optJSONObject("data")
+                                var freshCount = 0
+                                for ((symbol, view) in optionPriceViews) {
+                                    val tick = ticks?.optJSONObject(symbol)
+                                    val isFresh = tick != null &&
+                                        tick.optString("provider").equals("fyers", true) &&
+                                        tick.optString("freshness") == "FRESH" &&
+                                        tick.optDouble("ltp", 0.0) > 0
+                                    if (isFresh) {
+                                        val ltp = tick!!.optDouble("ltp")
+                                        val marketTime = tick.optString("market_time", "N/A")
+                                        view.text = "LIVE LTP  ₹${String.format(java.util.Locale.US, "%.2f", ltp)}\nOPEN INTEREST  — (REST snapshot)\nOI CHANGE  — (REST snapshot)\nExchange time: $marketTime"
+                                        view.setTextColor(android.graphics.Color.rgb(20, 125, 80))
+                                        freshCount++
+                                    } else {
+                                        view.text = "SNAPSHOT LTP  ${optionSnapshotPrices[symbol] ?: "—"}\nLIVE TICK: WAITING / STALE\nOPEN INTEREST and Greeks: REST snapshot"
+                                        view.setTextColor(android.graphics.Color.rgb(90, 102, 118))
+                                    }
+                                }
+                                optionFeedStatusView?.text =
+                                    if (freshCount == optionPriceViews.size) "NIFTY OPTIONS • LIVE WEBSOCKET • $freshCount/${optionPriceViews.size} CONTRACTS"
+                                    else "NIFTY OPTIONS • LIVE + SNAPSHOT • $freshCount/${optionPriceViews.size} FRESH TICKS"
+                            } catch (_: Exception) {
+                                optionFeedStatusView?.text = "NIFTY OPTIONS • WAITING FOR VERIFIED LIVE TICKS"
+                            }
+                        }
+                        if (currentScreen == "detail" && optionPriceViews.isNotEmpty()) optionTickHandler.postDelayed(this, 3000)
+                    }
+                }
+            }
+        }
+        optionPollingRunnable = poll
+        optionTickHandler.post(poll)
     }
 
     private fun formatFyersOptionChain(body: String): String {
