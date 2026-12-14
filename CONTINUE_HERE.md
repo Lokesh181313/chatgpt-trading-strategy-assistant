@@ -75,7 +75,7 @@ Latest runtime verification reported by the user on 2026-12-14:
 - `/instruments/status` returned NSE_CM `READY`, 10,293 instruments, zero duplicate collisions, with `storage: NEON_POSTGRESQL`.
 - The same response returned Groww `READY` with 153,168 instruments. Groww's catalogue is displayed separately; `total_provider_instruments: 10293` counts FYERS master sources, not the separate Groww catalogue.
 - Code inspection of `data-quality-contract-foundation/instrument_master.py` confirms that when Neon is enabled, `_source_count()` reads `app_private.market_instrument_master_records`; the refresh stages streamed JSON into SQLite and then publishes it to Neon. Thus the reported NSE_CM count is being read from Neon.
-- This confirms the current NSE_CM status/count, but not yet a symbol-level search, persistence across a Render restart, or full-market coverage. The displayed `fetched_at` is 2026-12-13, so refresh freshness should be checked separately.
+- The user then successfully searched Reliance through `/instruments/search?q=RELIANCE&provider=fyers&exchange=NSE&limit=5`. The API returned `NSE:RELIANCE-EQ`, canonical ID `EQ:NSE:ISIN:INE002A01018`, ISIN `INE002A01018`, provider `fyers`, source `NSE_CM`, and `active: true`. This is runtime evidence of symbol-level retrieval via the deployed API, consistent with the Neon-backed catalogue. It does not yet prove persistence across a Render restart or full-market coverage. The displayed `fetched_at` is 2026-12-13, so refresh freshness should be checked separately.
 
 
 ```json
@@ -97,8 +97,8 @@ Important: this is a user-reported runtime result. The FYERS Render service was 
 
 ## Current engineering priority
 
-1. **NEXT: verify symbol-level FYERS search for Reliance through `/instruments/search?q=RELIANCE&provider=fyers&exchange=NSE&limit=5`.** Confirm the result comes from the Neon-backed catalogue and matches the expected NSE equity instrument.
-2. Verify Neon persistence across a controlled Render restart, then recheck status and search. Do not restart until the symbol lookup is confirmed and the user is ready.
+1. **COMPLETED: Reliance symbol-level FYERS lookup.** User opened `/instruments/search?q=RELIANCE&provider=fyers&exchange=NSE&limit=5`; API returned `NSE:RELIANCE-EQ`, canonical ID `EQ:NSE:ISIN:INE002A01018`, ISIN `INE002A01018`, provider `fyers`, source `NSE_CM`, active `true`. This verifies a successful symbol lookup through the deployed API and is consistent with the Neon-backed catalogue; it does not independently prove persistence across restart.
+2. **NEXT: controlled Neon persistence test across a Render restart.** Ask the user to confirm readiness before restarting the FYERS service. After restart, recheck `/instruments/status` and the exact Reliance search. Do not restart until the user explicitly confirms.
 3. Verify refresh timestamp/freshness and test a controlled refresh only if needed.
 4. Only after NSE_CM passes search and restart-persistence checks, expand carefully to NSE_FO and other segments with memory/resource safeguards.
 5. Continue the broader roadmap only after the relevant data-quality acceptance gates pass.
