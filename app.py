@@ -102,6 +102,11 @@ class FyersStreamStartRequest(BaseModel):
     mode: Literal["SymbolUpdate"] = "SymbolUpdate"
 
 
+class FyersStreamSubscribeRequest(BaseModel):
+    symbols: List[str] = Field(min_length=1, max_length=100)
+    mode: Literal["SymbolUpdate"] = "SymbolUpdate"
+
+
 class GrowwLTPRequest(BaseModel):
     exchange_symbols: List[str] = Field(min_length=1, max_length=50)
     segment: Literal["CASH", "FNO"] = "CASH"
@@ -370,6 +375,25 @@ def market_stream_fyers_start(
         "read_only": True,
         "note": "A start request is not proof of live ticks; verify stream status and latest data.",
     }
+
+
+@app.post("/market-data/stream/fyers/subscribe")
+def market_stream_fyers_subscribe(
+    req: FyersStreamSubscribeRequest,
+    user_id: str = Depends(require_firebase_user),
+):
+    """Add read-only symbols to the existing authenticated FYERS data socket."""
+    symbols = list(dict.fromkeys(s.strip().upper() for s in req.symbols if s.strip()))
+    if not symbols:
+        raise HTTPException(status_code=400, detail="At least one valid FYERS symbol is required.")
+    try:
+        result = live_stream_service.subscribe_fyers(symbols, mode=req.mode)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"FYERS subscription failed ({type(exc).__name__}).") from None
+    return {"provider": "fyers", "status": "SUBSCRIPTION_REQUESTED", **result, "read_only": True,
+            "note": "A subscription request is not proof of fresh ticks; verify latest data per symbol."}
 
 
 @app.post("/market-data/stream/fyers/stop")
