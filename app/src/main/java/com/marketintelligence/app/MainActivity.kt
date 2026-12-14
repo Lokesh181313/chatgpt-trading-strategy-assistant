@@ -258,12 +258,65 @@ class MainActivity : Activity() {
         }
         addActionCard(root, "Stop FYERS stream", "Disconnect the market-data stream", ::stopFyersStream)
         addActionCard(root, "Refresh device registration", "Refresh private notification registration", ::registerCurrentDevice)
+        addActionCard(root, "Admin: Refresh BSE instruments", "Securely refresh the BSE cash instrument catalogue", ::refreshBseInstruments)
         addActionCard(root, "Sign out", "Sign out of this device") {
             auth.signOut()
             currentScreen = "login"
             showLogin()
         }
         setScrollableContent(root)
+    }
+
+    private fun refreshBseInstruments() {
+        val user = auth.currentUser
+        if (user == null) {
+            status.text = "Please sign in again before refreshing BSE instruments."
+            return
+        }
+        showDetailScreen("BSE instrument refresh", "Checking administrator session…")
+        user.getIdToken(false).addOnSuccessListener { tokenResult ->
+            val token = tokenResult.token
+            if (token.isNullOrBlank()) {
+                status.text = "Could not obtain a secure Firebase session. Please sign in again."
+                return@addOnSuccessListener
+            }
+            thread {
+                val result = try {
+                    val connection = (URL("$backendBase/instruments/refresh/bse-cm").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 20000
+                        readTimeout = 120000
+                        setRequestProperty("Authorization", "Bearer $token")
+                    }
+                    val code = connection.responseCode
+                    val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                        ?.bufferedReader()?.use { it.readText() } ?: ""
+                    if (code in 200..299) Pair(true, response) else Pair(false, "HTTP $code")
+                } catch (_: Exception) {
+                    Pair(false, "Could not reach the backend. Please retry.")
+                }
+                runOnUiThread {
+                    if (result.first) {
+                        status.text = try {
+                            val json = JSONObject(result.second)
+                            val sources = json.optJSONObject("sources")
+                            val bse = sources?.optJSONObject("BSE_CM")
+                            "BSE cash instrument refresh completed.\n" +
+                                "Status: ${bse?.optString("status", "UNKNOWN")}\n" +
+                                "Instrument count: ${bse?.optInt("instrument_count", 0) ?: 0}\n" +
+                                "Storage: ${json.optString("storage", "UNKNOWN")}\n\n" +
+                                "This refresh updates reference instruments only; it does not place orders."
+                        } catch (_: Exception) {
+                            "BSE instrument refresh request completed. Check instrument status for the imported count."
+                        }
+                    } else {
+                        status.text = "BSE instrument refresh failed: ${result.second}. Only the configured Firebase administrator can run this action."
+                    }
+                }
+            }
+        }.addOnFailureListener {
+            status.text = "Firebase session unavailable. Please sign in again."
+        }
     }
 
     private fun loadLiveMarketDashboard() {
