@@ -110,6 +110,19 @@ class LiveStreamService:
             raise
         self._adapters["fyers"] = adapter
 
+    def subscribe_fyers(self, symbols, mode="SymbolUpdate"):
+        adapter = self._adapters.get("fyers")
+        if adapter is None:
+            raise RuntimeError("FYERS stream is not running. Start the stream before subscribing option contracts.")
+        result = adapter.subscribe(symbols, mode=mode)
+        current = self._statuses.get("fyers", {})
+        self._statuses["fyers"] = {
+            **current,
+            "symbols_requested": result["symbols_total"],
+            "symbols_added": result["symbols_added"],
+        }
+        return result
+
     def stop_fyers(self):
         adapter = self._adapters.get("fyers")
         if adapter is None:
