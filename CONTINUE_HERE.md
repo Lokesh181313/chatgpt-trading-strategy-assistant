@@ -55,7 +55,11 @@ Known branches (inspect their current heads before use):
 - `upstox-india-index-assistant` — separate Upstox/index work.
 - `main` — repository main branch.
 
-Do not assume a branch is deployed to a particular Render service; verify the Render service's configured repository, branch and deployed commit before making deployment claims.
+Render service mapping verified on 2026-12-14:
+- FYERS-related service `chatgpt-trading-strategy-assistant-1` (`srv-dcej93afngtc73d9nf40`) points to this same repository but deploys branch `data-quality-contract-foundation`, not `institutional-market-intelligence-foundation`.
+- Its latest observed LIVE deploy is commit `f90c3496ff9d2c54de78e6cf59df9cd8e9c65b92` (message: Isolate Neon integration schema per workflow run).
+- Groww service `chatgpt-trading-strategy-assistant` (`srv-dce46i3ncjis73agk7qg`) points to `groww-manual-trading-dev`.
+- Therefore, inspect and make a targeted runtime fix on the branch that actually produces the deployed FYERS service; do not silently switch Render branches or merge branches. Verify current configuration again before deployment.
 
 ## Latest handoff point (2026-12-14)
 
@@ -83,7 +87,7 @@ Additional latest runtime output reported by the user in the conversation on 202
 }
 ```
 
-Important: this is a user-reported runtime result, not yet reconciled with the checked-in branch. Do not assume the Neon instrument persistence migration is present in the current branch merely because the runtime output says `NEON_POSTGRESQL`. Inspect the actual branch, deployment commit, source code and full traceback. The immediate engineering task is to establish which code produced this output and diagnose the exact `AttributeError`; do not guess, rewrite the ingestion system, or alter Neon data/schema before identifying the failing line and confirming the deployed commit.
+Important: this is a user-reported runtime result. The FYERS Render service was subsequently verified as deploying `data-quality-contract-foundation` at commit `f90c3496ff9d2c54de78e6cf59df9cd8e9c65b92`, where `instrument_master.py` does contain a Neon persistence path. This is not the same branch as the documented primary development branch. Render logs also exposed an earlier instrument refresh traceback on 2026-12-13 09:17 UTC: `psycopg.InterfaceError: the cursor is closed`, through `_persist_sqlite_source_to_postgres` at line 396 in that historical running revision. No matching app error logs were found after the latest observed LIVE deploy at 14:08 UTC. This earlier InterfaceError is distinct from the user's reported `AttributeError`; do not assume they are the same failure. Recheck the endpoint and current logs, then match the exact error to its deployed commit before fixing. Do not guess, rewrite ingestion, or alter Neon data/schema before identifying the failing line.
 
 ## Current engineering priority
 
