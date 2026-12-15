@@ -696,7 +696,9 @@ class MainActivity : Activity() {
     }
 
     private fun startOptionTickPolling() {
-        stopOptionTickPolling()
+        optionPollingRunnable?.let { optionTickHandler.removeCallbacks(it) }
+        optionPollingRunnable = null
+        optionPollInFlight = false
         if (optionPriceViews.isEmpty()) return
         val poll = object : Runnable {
             override fun run() {
