@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     private val optionPriceViews = mutableMapOf<String, TextView>()
     private val optionSnapshotPrices = mutableMapOf<String, String>()
     private var optionFeedStatusView: TextView? = null
+    private var optionPollDiagnosticView: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -626,6 +627,13 @@ class MainActivity : Activity() {
                 }
             }
             root.addView(info)
+            optionPollDiagnosticView = TextView(this).apply {
+                text = "AUTO-REFRESH: starting…"
+                textSize = 12f
+                setTextColor(android.graphics.Color.rgb(70, 85, 105))
+                setPadding(4, 8, 4, 8)
+            }
+            root.addView(optionPollDiagnosticView)
             root.addView(Button(this).apply { text = "Refresh option chain"; setOnClickListener { loadFyersOptionChain() } })
             if (expiries != null && expiries.length() > 0) {
                 addText(root, "AVAILABLE EXPIRIES", 12f)
@@ -693,6 +701,7 @@ class MainActivity : Activity() {
         optionPriceViews.clear()
         optionSnapshotPrices.clear()
         optionFeedStatusView = null
+        optionPollDiagnosticView = null
     }
 
     private fun startOptionTickPolling() {
@@ -718,12 +727,13 @@ class MainActivity : Activity() {
                         val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
                             ?.bufferedReader()?.use { it.readText() } ?: ""
                         connection.disconnect()
-                        if (code in 200..299) Pair(true, body) else Pair(false, "")
+                        if (code in 200..299) Pair(true, body) else Pair(false, "HTTP $code")
                     } catch (_: Exception) {
                         Pair(false, "")
                     }
                     runOnUiThread {
                         optionPollInFlight = false
+                        val checkedAt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
                         if (currentScreen == "detail" && result.first) {
                             try {
                                 val ticks = JSONObject(result.second).optJSONObject("data")
@@ -748,9 +758,13 @@ class MainActivity : Activity() {
                                 optionFeedStatusView?.text =
                                     if (freshCount == optionPriceViews.size) "NIFTY OPTIONS • LIVE WEBSOCKET • $freshCount/${optionPriceViews.size} CONTRACTS"
                                     else "NIFTY OPTIONS • LIVE + SNAPSHOT • $freshCount/${optionPriceViews.size} FRESH TICKS"
+                                optionPollDiagnosticView?.text = "AUTO-REFRESH: last check $checkedAt • HTTP 200 • fresh contracts $freshCount/${optionPriceViews.size}"
                             } catch (_: Exception) {
                                 optionFeedStatusView?.text = "NIFTY OPTIONS • WAITING FOR VERIFIED LIVE TICKS"
+                                optionPollDiagnosticView?.text = "AUTO-REFRESH: $checkedAt • response parse failed"
                             }
+                        } else if (currentScreen == "detail") {
+                            optionPollDiagnosticView?.text = "AUTO-REFRESH: $checkedAt • request failed (${result.second})"
                         }
                         if (currentScreen == "detail" && optionPriceViews.isNotEmpty()) optionTickHandler.postDelayed(this, 3000)
                     }
